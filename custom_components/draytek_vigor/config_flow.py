@@ -13,7 +13,7 @@ from typing import Any
 
 import voluptuous as vol
 
-from homeassistant.config_entries import ConfigEntry, ConfigFlow, ConfigFlowResult
+from homeassistant.config_entries import ConfigEntry, ConfigEntryState, ConfigFlow, ConfigFlowResult
 from homeassistant.const import CONF_HOST, CONF_PASSWORD, CONF_SSL, CONF_USERNAME, CONF_VERIFY_SSL
 from homeassistant.helpers.device_registry import format_mac
 from homeassistant.helpers.service_info.dhcp import DhcpServiceInfo
@@ -51,10 +51,15 @@ def _follows_new_address(entry: ConfigEntry, host: str) -> bool:
     """Whether discovery may move the entry to host.
 
     Only an entry set up with an IP address follows; a host name keeps
-    resolving on its own and stays as the user entered it.
+    resolving on its own and stays as the user entered it. A modem that still
+    answers at its address has not moved: another address for its MAC is a
+    second interface or a forged DHCP packet, and following it would send the
+    login there.
     """
     current = entry.data.get(CONF_HOST)
-    return isinstance(current, str) and current != host and is_ip_address(current)
+    if not (isinstance(current, str) and current != host and is_ip_address(current)):
+        return False
+    return not (entry.state is ConfigEntryState.LOADED and entry.runtime_data.last_update_success)
 
 
 class VigorConfigFlow(ConfigFlow, domain=DOMAIN):
@@ -125,7 +130,8 @@ class VigorConfigFlow(ConfigFlow, domain=DOMAIN):
                 # Manual setup and the device registry use the dashboard's MAC.
                 if mac is not None and mac != self.unique_id:
                     await self.async_set_unique_id(mac, raise_on_progress=False)
-                    self._abort_if_unique_id_configured()
+                # An old entry may have taken the MAC while the form was open.
+                self._abort_if_unique_id_configured()
                 return self.async_create_entry(title=entry_title(self._host), data=data)
 
         defaults = user_input or {}

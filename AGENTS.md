@@ -49,7 +49,9 @@ Home Assistant custom integration (HACS) for the DrayTek Vigor 167 DSL modem.
   IDs and the device identifier use the entry ID and never change.
 - DHCP discovery matches DrayTek's OUIs (`001DAA`, `00507F`, `1449BC`, from
   the IEEE registry) and `registered_devices`. It moves an entry to a new
-  address only when the entry was set up by IP; a host name stays.
+  address only when the entry was set up by IP and the modem no longer
+  answers at the old one (else the login could follow a forged DHCP packet);
+  a host name stays.
 - `custom_components/draytek_vigor/quality_scale.yaml` tracks the Home
   Assistant quality scale; update it with every change to a rule's status.
   CI fails below 95 % coverage, and `mypy` (strict, `pyproject.toml`) runs

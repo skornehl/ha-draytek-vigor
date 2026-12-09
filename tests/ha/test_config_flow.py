@@ -174,6 +174,10 @@ async def test_dhcp_moves_a_known_modem_to_its_new_address(
     config_entry.add_to_hass(hass)
     assert await hass.config_entries.async_setup(config_entry.entry_id)
     await hass.async_block_till_done()
+    # Gone from its old address.
+    mock_status.side_effect = CannotConnect("timeout")
+    await config_entry.runtime_data.async_refresh()
+    mock_status.side_effect = None
 
     result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_DHCP}, data=dhcp())
     assert result["type"] is FlowResultType.ABORT
@@ -182,6 +186,36 @@ async def test_dhcp_moves_a_known_modem_to_its_new_address(
     assert config_entry.data == {**ENTRY_DATA, "host": NEW_HOST}
     assert config_entry.title == f"Vigor {NEW_HOST}"
     assert config_entry.state is ConfigEntryState.LOADED  # reloaded with the new address
+
+
+async def test_dhcp_does_not_move_a_modem_that_still_answers(
+    hass: HomeAssistant, mock_status: AsyncMock, config_entry
+) -> None:
+    """Another address for the MAC while the old one works: a second interface
+    or a forged DHCP packet. The login must not go there."""
+    config_entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(config_entry.entry_id)
+    await hass.async_block_till_done()
+
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_DHCP}, data=dhcp())
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "already_configured"
+    assert config_entry.data["host"] == HOST
+    assert config_entry.title == f"Vigor {HOST}"
+
+
+async def test_dhcp_no_entry_twice_when_an_old_entry_takes_the_mac(
+    hass: HomeAssistant, mock_status: AsyncMock, legacy_entry
+) -> None:
+    """An entry keyed by host switches to the MAC while the discovery form is open."""
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_DHCP}, data=dhcp())
+    legacy_entry.add_to_hass(hass)
+    hass.config_entries.async_update_entry(legacy_entry, unique_id=MAC)
+
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], LOGIN)
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "already_configured"
+    assert hass.config_entries.async_entries(DOMAIN) == [legacy_entry]
 
 
 async def test_dhcp_keeps_a_title_set_by_the_user(

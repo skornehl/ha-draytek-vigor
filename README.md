@@ -103,8 +103,8 @@ Assistant; a modem in a subnet of its own, as is common in bridge mode, is not
 found and is added by hand. DrayTek routers carry the same prefixes, so they
 may be offered too: only the Vigor 167 works, ignore the others.
 
-If a modem set up by IP address shows up at a new address, discovery moves the
-entry there. A host name stays as you entered it.
+If a modem set up by IP address no longer answers there and shows up at a new
+address, discovery moves the entry. A host name stays as you entered it.
 
 Entries set up before 0.3.0 keep using HTTP. Switch them with
 *DrayTek Vigor → ⋮ → Reconfigure*; the entities and their history stay.
