@@ -19,7 +19,7 @@ from homeassistant.helpers.device_registry import format_mac
 from homeassistant.helpers.service_info.dhcp import DhcpServiceInfo
 from homeassistant.util.network import is_ip_address
 
-from . import create_client, entry_title, is_mac, modem_mac, normalize_host
+from . import async_remove_ignored, create_client, entry_title, is_mac, modem_mac, normalize_host
 from .api import CannotConnect, InvalidAuth
 from .const import DEFAULT_HOST, DEFAULT_SSL, DEFAULT_USERNAME, DEFAULT_VERIFY_SSL, DOMAIN
 
@@ -181,6 +181,7 @@ class VigorConfigFlow(ConfigFlow, domain=DOMAIN):
                     unique_id = mac or host
                     if unique_id != entry.unique_id:
                         await self.async_set_unique_id(unique_id, raise_on_progress=False)
+                        await async_remove_ignored(self.hass, unique_id)
                         self._abort_if_unique_id_configured()
                 return self.async_update_reload_and_abort(
                     entry, unique_id=unique_id, title=entry_title(host), data=data

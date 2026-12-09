@@ -8,6 +8,7 @@ from typing import Any
 
 import aiohttp
 
+from homeassistant.config_entries import SOURCE_IGNORE
 from homeassistant.const import (
     CONF_HOST,
     CONF_PASSWORD,
@@ -113,8 +114,18 @@ def modem_mac(system: SystemStatus | None) -> str | None:
     return mac if is_mac(mac) else None
 
 
-@callback
-def _unique_id_to_mac(hass: HomeAssistant, entry: VigorConfigEntry, mac: str | None) -> None:
+async def async_remove_ignored(hass: HomeAssistant, unique_id: str) -> None:
+    """Drop an ignored discovery with this unique ID: an entry is about to take it.
+
+    An entry keyed by host does not stop discovery of its own modem, for
+    example when it moved to another address; the user may have ignored that.
+    """
+    other = hass.config_entries.async_entry_for_domain_unique_id(DOMAIN, unique_id)
+    if other is not None and other.source == SOURCE_IGNORE:
+        await hass.config_entries.async_remove(other.entry_id)
+
+
+async def _async_unique_id_to_mac(hass: HomeAssistant, entry: VigorConfigEntry, mac: str | None) -> None:
     """Key an entry from 1.0.x or older by the modem's MAC instead of its host.
 
     Only the modem knows its MAC, so this runs after the first poll and not in
@@ -124,6 +135,7 @@ def _unique_id_to_mac(hass: HomeAssistant, entry: VigorConfigEntry, mac: str | N
     """
     if mac is None or is_mac(entry.unique_id):
         return
+    await async_remove_ignored(hass, mac)
     if (other := hass.config_entries.async_entry_for_domain_unique_id(DOMAIN, mac)) is not None:
         _LOGGER.warning(
             "%s and %s are the same modem; delete one of them", entry.title, other.title
@@ -154,7 +166,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: VigorConfigEntry) -> boo
         await client.async_logout()
         raise
     entry.runtime_data = coordinator
-    _unique_id_to_mac(hass, entry, modem_mac(coordinator.data.system))
+    await _async_unique_id_to_mac(hass, entry, modem_mac(coordinator.data.system))
     _rates_to_suggested_unit(hass, entry)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     return True

@@ -6,7 +6,7 @@ from unittest.mock import AsyncMock, patch
 
 import pytest
 
-from homeassistant.config_entries import SOURCE_REAUTH, ConfigEntryState
+from homeassistant.config_entries import SOURCE_IGNORE, SOURCE_REAUTH, ConfigEntryState
 from homeassistant.const import EVENT_HOMEASSISTANT_STOP
 from homeassistant.core import HomeAssistant
 from homeassistant.exceptions import ConfigEntryAuthFailed, HomeAssistantError
@@ -318,6 +318,19 @@ async def test_legacy_entry_waits_for_the_modem(
     await hass.async_block_till_done()
     assert legacy_entry.state is ConfigEntryState.LOADED
     assert legacy_entry.unique_id == MAC
+
+
+async def test_legacy_entry_replaces_an_ignored_discovery(
+    hass: HomeAssistant, mock_status: AsyncMock, legacy_entry
+) -> None:
+    """The user ignored a discovery of their own modem (say, at a new address)."""
+    ignored = MockConfigEntry(domain=DOMAIN, unique_id=MAC, source=SOURCE_IGNORE, data={})
+    ignored.add_to_hass(hass)
+    legacy_entry.add_to_hass(hass)
+    await hass.config_entries.async_setup(legacy_entry.entry_id)
+    await hass.async_block_till_done()
+    assert legacy_entry.unique_id == MAC
+    assert hass.config_entries.async_entries(DOMAIN, include_ignore=True) == [legacy_entry]
 
 
 async def test_legacy_entry_without_dashboard_keeps_its_host(

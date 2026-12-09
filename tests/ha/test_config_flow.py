@@ -395,6 +395,22 @@ async def test_reconfigure_rejects_other_entrys_modem(
     assert legacy.unique_id == NEW_HOST
 
 
+async def test_reconfigure_legacy_entry_replaces_an_ignored_discovery(
+    hass: HomeAssistant, mock_status: AsyncMock, legacy_entry
+) -> None:
+    """The modem moved, its discovery was ignored, then the old entry is pointed there."""
+    MockConfigEntry(domain=DOMAIN, unique_id=MAC, source=SOURCE_IGNORE, data={}).add_to_hass(hass)
+    legacy_entry.add_to_hass(hass)
+    result = await legacy_entry.start_reconfigure_flow(hass)
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"host": NEW_HOST, "ssl": True, "verify_ssl": False}
+    )
+    assert result["reason"] == "reconfigure_successful"
+    assert legacy_entry.unique_id == MAC
+    assert hass.config_entries.async_entries(DOMAIN, include_ignore=True) == [legacy_entry]
+    await _unload_after_reload(hass, legacy_entry)
+
+
 async def test_client_url_follows_ssl(hass: HomeAssistant) -> None:
     from custom_components.draytek_vigor import create_client
 
