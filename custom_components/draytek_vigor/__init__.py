@@ -1,6 +1,11 @@
 """DrayTek Vigor: DSL line values of a Vigor 167 modem."""
 from __future__ import annotations
 
+from collections.abc import Mapping
+import logging
+import re
+from typing import Any
+
 import aiohttp
 
 from homeassistant.const import (
@@ -15,14 +20,19 @@ from homeassistant.const import (
 from homeassistant.core import Event, HomeAssistant, callback
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.aiohttp_client import async_create_clientsession
+from homeassistant.helpers.device_registry import format_mac
 
 from .api import VigorClient
 from .const import DOMAIN
 from .coordinator import VigorConfigEntry, VigorCoordinator
+from .protocol import SystemStatus
+
+_LOGGER = logging.getLogger(__name__)
 
 PLATFORMS = [Platform.BINARY_SENSOR, Platform.BUTTON, Platform.SENSOR]
 RATE_KEYS = ("rate_down", "rate_up", "attainable_down", "attainable_up")
 KBIT = "kbit/s"
+MAC = re.compile(r"(?:[0-9a-f]{2}:){5}[0-9a-f]{2}")
 
 
 @callback
@@ -54,7 +64,7 @@ def _rates_to_suggested_unit(hass: HomeAssistant, entry: VigorConfigEntry) -> No
         )
 
 
-def create_client(hass: HomeAssistant, data: dict, auto_cleanup: bool = True) -> VigorClient:
+def create_client(hass: HomeAssistant, data: Mapping[str, Any], auto_cleanup: bool = True) -> VigorClient:
     # Own session: the router's cookie must not leak into HA's shared jar, and
     # unsafe=True is needed to keep cookies set by an IP address. HA owns the
     # session: during entry setup it is detached on unload (auto_cleanup); the
@@ -86,6 +96,42 @@ def normalize_host(host: str) -> str:
     return host.rstrip("/")
 
 
+def entry_title(host: str) -> str:
+    return f"Vigor {host}"
+
+
+def is_mac(value: str | None) -> bool:
+    """True for a unique ID set from the MAC; entries from 1.0.x and older use the host."""
+    return value is not None and MAC.fullmatch(value) is not None
+
+
+def modem_mac(system: SystemStatus | None) -> str | None:
+    """The modem's LAN MAC as Home Assistant writes it, None without the dashboard."""
+    if system is None or not system.mac:
+        return None
+    mac = format_mac(system.mac)
+    return mac if is_mac(mac) else None
+
+
+@callback
+def _unique_id_to_mac(hass: HomeAssistant, entry: VigorConfigEntry, mac: str | None) -> None:
+    """Key an entry from 1.0.x or older by the modem's MAC instead of its host.
+
+    Only the modem knows its MAC, so this runs after the first poll and not in
+    async_migrate_entry, which would fail the entry while the modem is
+    offline. Until then the entry keeps its host as unique ID. Entity unique
+    IDs and the device use the entry ID and do not change.
+    """
+    if mac is None or is_mac(entry.unique_id):
+        return
+    if (other := hass.config_entries.async_entry_for_domain_unique_id(DOMAIN, mac)) is not None:
+        _LOGGER.warning(
+            "%s and %s are the same modem; delete one of them", entry.title, other.title
+        )
+        return
+    hass.config_entries.async_update_entry(entry, unique_id=mac)
+
+
 async def async_setup_entry(hass: HomeAssistant, entry: VigorConfigEntry) -> bool:
     # The logout is awaited here and in async_unload_entry, never registered
     # with async_on_unload: HA only starts on_unload coroutines as tasks and
@@ -108,6 +154,7 @@ async def async_setup_entry(hass: HomeAssistant, entry: VigorConfigEntry) -> boo
         await client.async_logout()
         raise
     entry.runtime_data = coordinator
+    _unique_id_to_mac(hass, entry, modem_mac(coordinator.data.system))
     _rates_to_suggested_unit(hass, entry)
     await hass.config_entries.async_forward_entry_setups(entry, PLATFORMS)
     return True

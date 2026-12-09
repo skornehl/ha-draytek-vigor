@@ -8,6 +8,20 @@
     "@skornehl"
   ],
   "config_flow": true,
+  "dhcp": [
+    {
+      "registered_devices": true
+    },
+    {
+      "macaddress": "001DAA*"
+    },
+    {
+      "macaddress": "00507F*"
+    },
+    {
+      "macaddress": "1449BC*"
+    }
+  ],
   "documentation": "https://github.com/skornehl/ha-draytek-vigor",
   "integration_type": "device",
   "iot_class": "local_polling",

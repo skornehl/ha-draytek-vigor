@@ -1,5 +1,6 @@
 {
   "config": {
+    "flow_title": "Vigor {host}",
     "step": {
       "user": {
         "title": "DrayTek Vigor",
@@ -13,6 +14,22 @@
         },
         "data_description": {
           "host": "IP-Adresse oder Hostname des Modems, z. B. 192.168.1.1.",
+          "ssl": "Per HTTPS mit dem Modem sprechen. Nur ausschalten, wenn die Verwaltung per HTTPS am Modem aus ist.",
+          "verify_ssl": "Aus lassen: Das Zertifikat des Modems ist selbstsigniert und würde abgelehnt.",
+          "username": "Web-Benutzer des Modems, meist admin. Der Neustart-Button braucht einen Benutzer, der neu starten darf.",
+          "password": "Passwort dieses Web-Benutzers."
+        }
+      },
+      "discovery_confirm": {
+        "title": "DrayTek Vigor",
+        "description": "DrayTek-Gerät unter {host} gefunden. Zum Hinzufügen den Web-Zugang des Modems eingeben.",
+        "data": {
+          "ssl": "HTTPS verwenden",
+          "verify_ssl": "Zertifikat prüfen",
+          "username": "Benutzername",
+          "password": "Passwort"
+        },
+        "data_description": {
           "ssl": "Per HTTPS mit dem Modem sprechen. Nur ausschalten, wenn die Verwaltung per HTTPS am Modem aus ist.",
           "verify_ssl": "Aus lassen: Das Zertifikat des Modems ist selbstsigniert und würde abgelehnt.",
           "username": "Web-Benutzer des Modems, meist admin. Der Neustart-Button braucht einen Benutzer, der neu starten darf.",
@@ -54,7 +71,8 @@
     "abort": {
       "already_configured": "Dieses Modem ist schon eingerichtet",
       "reauth_successful": "Anmeldung aktualisiert",
-      "reconfigure_successful": "Verbindung aktualisiert"
+      "reconfigure_successful": "Verbindung aktualisiert",
+      "wrong_device": "Unter dieser Adresse antwortet ein anderes Modem. Es lässt sich als neues Gerät hinzufügen."
     }
   },
   "entity": {
