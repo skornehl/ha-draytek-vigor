@@ -1,0 +1,143 @@
+rules:
+  # Bronze
+  action-setup:
+    status: exempt
+    comment: The integration registers no service actions; the reboot is a button entity.
+  appropriate-polling:
+    status: done
+    comment: One coordinator polls the DSL status and the dashboard every 60 seconds.
+  brands:
+    status: done
+    comment: Local brand images in brand/ (icon.png and icon@2x.png).
+  common-modules:
+    status: done
+    comment: Coordinator in coordinator.py, base entity in entity.py.
+  config-flow: done
+  config-flow-test-coverage:
+    status: done
+    comment: >-
+      100 % for config_flow.py. User, DHCP, reauth and reconfigure flows each
+      test every error with recovery, and the happy paths assert the unique ID.
+  dependency-transparency:
+    status: exempt
+    comment: >-
+      No external requirements; the device client (api.py, protocol.py) is
+      part of the integration.
+  docs-actions:
+    status: exempt
+    comment: The integration registers no service actions.
+  docs-conditions:
+    status: exempt
+    comment: The integration provides no conditions.
+  docs-high-level-description: done
+  docs-installation-instructions: done
+  docs-removal-instructions: done
+  docs-triggers:
+    status: exempt
+    comment: The integration provides no triggers; automations use its entities.
+  entity-event-setup:
+    status: exempt
+    comment: Entities only read coordinator data and subscribe to no events.
+  entity-unique-id: done
+  has-entity-name: done
+  runtime-data: done
+  test-before-configure: done
+  test-before-setup: done
+  unique-config-entry:
+    status: done
+    comment: >-
+      Unique ID is the modem's LAN MAC from the dashboard; the host stands in
+      for firmware without the dashboard. User and reconfigure flows also
+      reject a host another entry already uses.
+
+  # Silver
+  action-exceptions:
+    status: done
+    comment: The reboot button raises a translated HomeAssistantError.
+  config-entry-unloading:
+    status: done
+    comment: Unloading the entry also logs out of the modem's web UI.
+  docs-configuration-parameters:
+    status: exempt
+    comment: The integration has no options flow.
+  docs-installation-parameters: done
+  entity-unavailable:
+    status: done
+    comment: >-
+      Coordinator entities go unavailable when a poll fails; missing values
+      are unknown. The reboot button stays available on purpose, because a
+      modem that stops answering is when a reboot is needed.
+  integration-owner: done
+  log-when-unavailable:
+    status: done
+    comment: The coordinator logs the outage and the recovery once each.
+  parallel-updates: done
+  reauthentication-flow:
+    status: done
+    comment: Started after three rejected logins in a row.
+  test-coverage:
+    status: done
+    comment: CI reports coverage and fails below 95 %; the client runs against a fake modem.
+
+  # Gold
+  devices: done
+  diagnostics:
+    status: done
+    comment: User name, password and MAC address are redacted.
+  discovery:
+    status: done
+    comment: >-
+      DHCP discovery by DrayTek's MAC prefixes. It needs the modem in the same
+      network segment as Home Assistant; a modem in a subnet of its own is set
+      up by hand.
+  discovery-update-info:
+    status: done
+    comment: >-
+      DHCP discovery, including registered devices, moves an entry set up by
+      IP address to the new address; a host name is left as entered.
+  docs-data-update: done
+  docs-examples: done
+  docs-known-limitations: done
+  docs-supported-devices: done
+  docs-supported-functions: done
+  docs-troubleshooting: done
+  docs-use-cases: done
+  dynamic-devices:
+    status: exempt
+    comment: Each config entry is one modem, a single static device.
+  entity-category: done
+  entity-device-class: done
+  entity-disabled-by-default: done
+  entity-translations: done
+  exception-translations: done
+  icon-translations:
+    status: exempt
+    comment: The entities use no custom icons, only those of their device classes and domains.
+  reconfiguration-flow: done
+  repair-issues:
+    status: exempt
+    comment: >-
+      No error state needs a repair issue: a rejected login starts the reauth
+      flow, and plain HTTP for old entries is a documented setting the
+      reconfigure flow changes.
+  stale-devices:
+    status: exempt
+    comment: Each config entry is one modem, a single static device.
+
+  # Platinum
+  async-dependency:
+    status: exempt
+    comment: >-
+      No external requirements. The bundled client uses asyncio and aiohttp
+      throughout.
+  inject-websession:
+    status: done
+    comment: >-
+      The client takes an aiohttp session. The integration passes one from
+      async_create_clientsession with its own cookie jar, since the modem's
+      session cookie is set by an IP address.
+  strict-typing:
+    status: done
+    comment: >-
+      mypy --strict runs in CI against the oldest supported Home Assistant;
+      the package ships py.typed.
