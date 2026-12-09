@@ -38,13 +38,13 @@ LOGOUT_OP = "553"
 REBOOT_PID = "0REBOOT"
 REBOOT_READ_OP = "501"
 REBOOT_OP = "555"
-REBOOT_QUERY = {"param": [], "ct": [{REBOOT_PID: []}]}
+REBOOT_QUERY: dict[str, Any] = {"param": [], "ct": [{REBOOT_PID: []}]}
 # The modem answers an accepted reboot with "0006@1POP_REBOOTING".
 RID_REBOOTING = "0006"
 REBOOT_WITH_CURRENT = "Current Configuration"
 DSL_PID = "0MONITORING_DSL_GENERAL"
 DSL_OP = "501"
-DSL_QUERY = {
+DSL_QUERY: dict[str, Any] = {
     "param": [],
     "ct": [{"0MONITORING_DSL_GENERAL": []}, {"1MON_DSL_STREAM_TABLE": []}, {"1MON_DSL_END_TABLE": []}],
 }
@@ -206,7 +206,7 @@ def parse_dsl_status(data: dict[str, Any]) -> DslStatus:
 # 2026-11-11 (tests/fixtures/dashboard_fw5_2_9.json).
 DASHBOARD_PID = "0DASHBOARD"
 DASHBOARD_OP = "501"
-DASHBOARD_QUERY = {"param": [], "ct": [{DASHBOARD_PID: []}]}
+DASHBOARD_QUERY: dict[str, Any] = {"param": [], "ct": [{DASHBOARD_PID: []}]}
 
 # LED "Action" of the port picture: 0 off, 1 green (1G, or VDSL for the DSL
 # LED), 2 orange (10/100M, or ADSL). Taken from the web UI's setLedStatus().

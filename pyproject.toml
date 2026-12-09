@@ -5,3 +5,13 @@ asyncio_mode = "auto"
 asyncio_default_fixture_loop_scope = "function"
 pythonpath = ["."]
 testpaths = ["tests"]
+
+[tool.mypy]
+# mypy --strict for the integration (quality scale rule strict-typing); CI runs
+# it against the oldest supported Home Assistant, see validate.yml.
+files = ["custom_components/draytek_vigor"]
+explicit_package_bases = true
+strict = true
+warn_unreachable = true
+local_partial_types = true
+enable_error_code = ["ignore-without-code", "redundant-self", "truthy-iterable"]
