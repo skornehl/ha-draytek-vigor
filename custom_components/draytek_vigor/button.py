@@ -12,6 +12,9 @@ from .const import DOMAIN
 from .coordinator import VigorConfigEntry
 from .entity import VigorEntity
 
+# One reboot request at a time.
+PARALLEL_UPDATES = 1
+
 
 async def async_setup_entry(
     hass: HomeAssistant, entry: VigorConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback

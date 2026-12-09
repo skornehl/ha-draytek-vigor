@@ -19,6 +19,9 @@ from .coordinator import VigorConfigEntry, VigorCoordinator, VigorData
 from .entity import VigorEntity
 from .protocol import PORT_1G, PORT_100M, PORT_DOWN
 
+# The coordinator does the polling; entities only read its data.
+PARALLEL_UPDATES = 0
+
 DB = "dB"
 DOWN, UP, NEAR, FAR = 0, 1, 0, 1
 
