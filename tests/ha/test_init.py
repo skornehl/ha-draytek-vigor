@@ -9,8 +9,9 @@ import pytest
 from homeassistant.config_entries import SOURCE_REAUTH, ConfigEntryState
 from homeassistant.const import EVENT_HOMEASSISTANT_STOP
 from homeassistant.core import HomeAssistant
-from homeassistant.exceptions import HomeAssistantError
+from homeassistant.exceptions import ConfigEntryAuthFailed, HomeAssistantError
 from homeassistant.helpers import device_registry as dr, entity_registry as er
+from homeassistant.helpers.update_coordinator import UpdateFailed
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
@@ -117,6 +118,46 @@ async def test_partial_dashboard_is_unknown(
     assert hass.states.get("binary_sensor.draytek_vigor_lan2_link").state == "unknown"
     assert hass.states.get("sensor.draytek_vigor_lan2_speed").state == "unknown"
     assert hass.states.get("binary_sensor.draytek_vigor_dsl_sync").state == "on"
+
+
+@pytest.mark.parametrize(
+    ("error", "key"),
+    [(CannotConnect("timeout"), "update_failed"), (InvalidAuth("rid 0001"), "login_rejected")],
+)
+async def test_poll_errors_are_translated(
+    hass: HomeAssistant, mock_status: AsyncMock, config_entry, error, key
+) -> None:
+    config_entry.add_to_hass(hass)
+    await hass.config_entries.async_setup(config_entry.entry_id)
+    await hass.async_block_till_done()
+    coordinator = config_entry.runtime_data
+
+    mock_status.side_effect = error
+    await coordinator.async_refresh()
+    await hass.async_block_till_done()
+    assert isinstance(coordinator.last_exception, UpdateFailed)
+    assert coordinator.last_exception.translation_domain == DOMAIN
+    assert coordinator.last_exception.translation_key == key
+    assert coordinator.last_exception.translation_placeholders == {"error": str(error)}
+    assert hass.states.get("sensor.draytek_vigor_line_status").state == "unavailable"
+
+
+async def test_repeated_rejections_ask_for_a_password(
+    hass: HomeAssistant, mock_status: AsyncMock, config_entry
+) -> None:
+    config_entry.add_to_hass(hass)
+    await hass.config_entries.async_setup(config_entry.entry_id)
+    await hass.async_block_till_done()
+    coordinator = config_entry.runtime_data
+
+    mock_status.side_effect = InvalidAuth("rid 0001")
+    for _ in range(LOGIN_REJECTIONS_BEFORE_REAUTH):
+        await coordinator.async_refresh()
+    await hass.async_block_till_done()
+    assert isinstance(coordinator.last_exception, ConfigEntryAuthFailed)
+    assert coordinator.last_exception.translation_key == "login_rejected"
+    flows = hass.config_entries.flow.async_progress_by_handler(DOMAIN)
+    assert [flow["context"]["source"] for flow in flows] == [SOURCE_REAUTH]
 
 
 async def test_rejected_logins_at_startup_lead_to_reauth(
