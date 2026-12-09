@@ -3,7 +3,7 @@ from __future__ import annotations
 
 from collections.abc import Callable
 from dataclasses import dataclass
-from typing import Any
+from datetime import datetime
 
 from homeassistant.components.sensor import (
     SensorDeviceClass,
@@ -14,29 +14,34 @@ from homeassistant.components.sensor import (
 from homeassistant.const import PERCENTAGE, EntityCategory, UnitOfDataRate, UnitOfTime
 from homeassistant.core import HomeAssistant
 from homeassistant.helpers.entity_platform import AddConfigEntryEntitiesCallback
+from homeassistant.helpers.typing import StateType
 
 from .coordinator import VigorConfigEntry, VigorCoordinator, VigorData
 from .entity import VigorEntity
 from .protocol import PORT_1G, PORT_100M, PORT_DOWN
 
+# The coordinator does the polling; entities only read its data.
+PARALLEL_UPDATES = 0
+
 DB = "dB"
+type Value = StateType | datetime
 DOWN, UP, NEAR, FAR = 0, 1, 0, 1
 
 
 @dataclass(frozen=True, kw_only=True)
 class VigorSensorDescription(SensorEntityDescription):
-    value: Callable[[VigorData], Any]
+    value: Callable[[VigorData], Value]
 
 
-def _stream(row: str, idx: int) -> Callable[[VigorData], Any]:
+def _stream(row: str, idx: int) -> Callable[[VigorData], Value]:
     return lambda d: (d.dsl.stream.get(row) or (None, None))[idx]
 
 
-def _end(row: str, idx: int) -> Callable[[VigorData], Any]:
+def _end(row: str, idx: int) -> Callable[[VigorData], Value]:
     return lambda d: (d.dsl.end.get(row) or (None, None))[idx]
 
 
-def _system(attr: str) -> Callable[[VigorData], Any]:
+def _system(attr: str) -> Callable[[VigorData], Value]:
     return lambda d: getattr(d.system, attr) if d.system is not None else None
 
 
@@ -52,7 +57,7 @@ def _rate(key: str, row: str, idx: int) -> VigorSensorDescription:
     )
 
 
-def _db(key: str, value: Callable[[VigorData], Any]) -> VigorSensorDescription:
+def _db(key: str, value: Callable[[VigorData], Value]) -> VigorSensorDescription:
     return VigorSensorDescription(
         key=key,
         value=value,
@@ -165,7 +170,7 @@ class VigorSensor(VigorEntity, SensorEntity):
         self.entity_description = description
 
     @property
-    def native_value(self) -> Any:
+    def native_value(self) -> Value:
         return self.entity_description.value(self.coordinator.data)
 
 

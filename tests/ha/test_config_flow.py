@@ -1,60 +1,33 @@
-"""Config flow: user step and reauth."""
+"""Config flow: user step, DHCP discovery, reauth and reconfigure."""
 from __future__ import annotations
 
 from unittest.mock import AsyncMock
 
 import pytest
 
-from homeassistant.config_entries import SOURCE_USER
+from homeassistant.config_entries import SOURCE_DHCP, SOURCE_IGNORE, SOURCE_USER, ConfigEntryState
 from homeassistant.core import HomeAssistant
 from homeassistant.data_entry_flow import FlowResultType
+from homeassistant.helpers.service_info.dhcp import DhcpServiceInfo
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.draytek_vigor.api import CannotConnect, InvalidAuth
 from custom_components.draytek_vigor.const import DOMAIN
 
-from .conftest import HOST
+from .conftest import ENTRY_DATA, HOST, MAC, synced_status
 
-
-async def test_user_flow_normalises_host(hass: HomeAssistant, mock_status: AsyncMock) -> None:
-    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
-    assert result["type"] is FlowResultType.FORM
-
-    result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], {"host": f" HTTP://{HOST}/ ", "username": "admin", "password": "secret"}
-    )
-    assert result["type"] is FlowResultType.CREATE_ENTRY
-    assert result["title"] == f"Vigor {HOST}"
-    # HTTPS without certificate check is the default: the modem's certificate is self-signed.
-    assert result["data"] == {"host": HOST, "ssl": True, "verify_ssl": False, "username": "admin", "password": "secret"}
-    assert result["result"].unique_id == HOST
-
-
-@pytest.mark.parametrize(
+OTHER_MAC = "00:1d:aa:00:00:02"
+NEW_HOST = "192.168.1.3"
+ERRORS = pytest.mark.parametrize(
     ("error", "key"),
     [(InvalidAuth("rid 0001"), "invalid_auth"), (CannotConnect("timeout"), "cannot_connect"), (RuntimeError, "unknown")],
 )
-async def test_user_flow_errors_recover(hass: HomeAssistant, mock_status: AsyncMock, error, key) -> None:
-    mock_status.side_effect = error
-    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
-    user_input = {"host": HOST, "username": "admin", "password": "secret"}
-    result = await hass.config_entries.flow.async_configure(result["flow_id"], user_input)
-    assert result["type"] is FlowResultType.FORM
-    assert result["errors"] == {"base": key}
-
-    mock_status.side_effect = None
-    result = await hass.config_entries.flow.async_configure(result["flow_id"], user_input)
-    assert result["type"] is FlowResultType.CREATE_ENTRY
+LOGIN = {"username": "admin", "password": "secret"}
 
 
-async def test_user_flow_already_configured(hass: HomeAssistant, mock_status: AsyncMock, config_entry) -> None:
-    config_entry.add_to_hass(hass)
-    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
-    result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], {"host": HOST, "username": "admin", "password": "other"}
-    )
-    assert result["type"] is FlowResultType.ABORT
-    assert result["reason"] == "already_configured"
+def dhcp(ip: str = NEW_HOST, mac: str = MAC) -> DhcpServiceInfo:
+    """Discovery as Home Assistant's DHCP watcher hands it over."""
+    return DhcpServiceInfo(ip=ip, hostname="", macaddress=mac.replace(":", ""))
 
 
 async def _unload_after_reload(hass: HomeAssistant, entry: MockConfigEntry) -> None:
@@ -65,16 +38,261 @@ async def _unload_after_reload(hass: HomeAssistant, entry: MockConfigEntry) -> N
     await hass.async_block_till_done()
 
 
+# User step
+
+
+async def test_user_flow_normalises_host(hass: HomeAssistant, mock_status: AsyncMock) -> None:
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "user"
+
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"host": f" HTTP://{HOST}/ ", **LOGIN}
+    )
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["title"] == f"Vigor {HOST}"
+    # HTTPS without certificate check is the default: the modem's certificate is self-signed.
+    assert result["data"] == ENTRY_DATA
+    assert result["result"].unique_id == MAC
+
+
+async def test_user_flow_without_dashboard_uses_host(
+    hass: HomeAssistant, mock_status: AsyncMock, dashboard
+) -> None:
+    """A firmware without the dashboard has no MAC to offer; the host stands in."""
+    dashboard["system"] = None
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"host": HOST, **LOGIN})
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["result"].unique_id == HOST
+
+
+@ERRORS
+async def test_user_flow_errors_recover(hass: HomeAssistant, mock_status: AsyncMock, error, key) -> None:
+    mock_status.side_effect = error
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
+    user_input = {"host": HOST, **LOGIN}
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], user_input)
+    assert result["type"] is FlowResultType.FORM
+    assert result["errors"] == {"base": key}
+
+    mock_status.side_effect = None
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], user_input)
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["result"].unique_id == MAC
+
+
+async def test_user_flow_already_configured(hass: HomeAssistant, mock_status: AsyncMock, config_entry) -> None:
+    config_entry.add_to_hass(hass)
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"host": HOST, "username": "admin", "password": "other"}
+    )
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "already_configured"
+    mock_status.assert_not_called()
+
+
+async def test_user_flow_same_modem_by_host_name(
+    hass: HomeAssistant, mock_status: AsyncMock, config_entry
+) -> None:
+    """The same modem under a host name is still the same MAC."""
+    config_entry.add_to_hass(hass)
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"host": "vigor.lan", **LOGIN})
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "already_configured"
+
+
+async def test_user_flow_replaces_ignored_discovery(hass: HomeAssistant, mock_status: AsyncMock) -> None:
+    MockConfigEntry(domain=DOMAIN, unique_id=MAC, source=SOURCE_IGNORE, data={}).add_to_hass(hass)
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_USER})
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], {"host": HOST, **LOGIN})
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    await hass.async_block_till_done()
+    assert [entry.source for entry in hass.config_entries.async_entries(DOMAIN)] == [SOURCE_USER]
+
+
+# DHCP discovery
+
+
+async def test_dhcp_discovers_a_new_modem(hass: HomeAssistant, mock_status: AsyncMock) -> None:
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_DHCP}, data=dhcp())
+    assert result["type"] is FlowResultType.FORM
+    assert result["step_id"] == "discovery_confirm"
+    assert result["description_placeholders"] == {"host": NEW_HOST}
+    [flow] = hass.config_entries.flow.async_progress_by_handler(DOMAIN)
+    assert flow["context"]["title_placeholders"] == {"host": NEW_HOST}
+    mock_status.assert_not_called()
+
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], LOGIN)
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["title"] == f"Vigor {NEW_HOST}"
+    assert result["data"] == {**ENTRY_DATA, "host": NEW_HOST}
+    assert result["result"].unique_id == MAC
+
+
+@ERRORS
+async def test_dhcp_errors_recover(hass: HomeAssistant, mock_status: AsyncMock, error, key) -> None:
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_DHCP}, data=dhcp())
+    mock_status.side_effect = error
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], LOGIN)
+    assert result["type"] is FlowResultType.FORM
+    assert result["errors"] == {"base": key}
+
+    mock_status.side_effect = None
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], LOGIN)
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["result"].unique_id == MAC
+
+
+async def test_dhcp_keys_by_the_dashboard_mac(hass: HomeAssistant, mock_status: AsyncMock) -> None:
+    """Should DHCP see another MAC than the dashboard reports, the dashboard wins."""
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": SOURCE_DHCP}, data=dhcp(mac=OTHER_MAC)
+    )
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], LOGIN)
+    assert result["type"] is FlowResultType.CREATE_ENTRY
+    assert result["result"].unique_id == MAC
+
+
+async def test_dhcp_dashboard_mac_already_configured(
+    hass: HomeAssistant, mock_status: AsyncMock, config_entry
+) -> None:
+    config_entry.add_to_hass(hass)
+    result = await hass.config_entries.flow.async_init(
+        DOMAIN, context={"source": SOURCE_DHCP}, data=dhcp(mac=OTHER_MAC)
+    )
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], LOGIN)
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "already_configured"
+
+
+async def test_dhcp_moves_a_known_modem_to_its_new_address(
+    hass: HomeAssistant, mock_status: AsyncMock, config_entry
+) -> None:
+    """The modem moved right after a good poll: the DHCP packet comes first."""
+    config_entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(config_entry.entry_id)
+    await hass.async_block_till_done()
+    assert config_entry.runtime_data.last_update_success
+
+    # Nothing answers at the old address; the reload then finds the modem at the new one.
+    mock_status.side_effect = [CannotConnect("timeout"), synced_status()]
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_DHCP}, data=dhcp())
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "already_configured"
+    await hass.async_block_till_done()
+    assert config_entry.data == {**ENTRY_DATA, "host": NEW_HOST}
+    assert config_entry.title == f"Vigor {NEW_HOST}"
+    assert config_entry.state is ConfigEntryState.LOADED  # reloaded with the new address
+
+
+async def test_dhcp_does_not_move_a_modem_that_still_answers(
+    hass: HomeAssistant, mock_status: AsyncMock, config_entry
+) -> None:
+    """Another address for the MAC while the old one works: a second interface
+    or a forged DHCP packet. The login must not go there."""
+    config_entry.add_to_hass(hass)
+    assert await hass.config_entries.async_setup(config_entry.entry_id)
+    await hass.async_block_till_done()
+    polls = mock_status.await_count
+
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_DHCP}, data=dhcp())
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "already_configured"
+    assert mock_status.await_count == polls + 1  # asked the old address
+    assert config_entry.data["host"] == HOST
+    assert config_entry.title == f"Vigor {HOST}"
+
+
+async def test_dhcp_no_entry_twice_when_an_old_entry_takes_the_mac(
+    hass: HomeAssistant, mock_status: AsyncMock, legacy_entry
+) -> None:
+    """An entry keyed by host switches to the MAC while the discovery form is open."""
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_DHCP}, data=dhcp())
+    legacy_entry.add_to_hass(hass)
+    hass.config_entries.async_update_entry(legacy_entry, unique_id=MAC)
+
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], LOGIN)
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "already_configured"
+    assert hass.config_entries.async_entries(DOMAIN) == [legacy_entry]
+
+
+async def test_dhcp_keeps_a_title_set_by_the_user(
+    hass: HomeAssistant, mock_status: AsyncMock, config_entry
+) -> None:
+    config_entry.add_to_hass(hass)
+    hass.config_entries.async_update_entry(config_entry, title="Basement")
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_DHCP}, data=dhcp())
+    assert result["reason"] == "already_configured"
+    assert config_entry.data["host"] == NEW_HOST
+    assert config_entry.title == "Basement"
+
+
+@pytest.mark.parametrize("host", [NEW_HOST, "vigor.lan"])
+async def test_dhcp_leaves_the_address_alone(
+    hass: HomeAssistant, mock_status: AsyncMock, config_entry, host: str
+) -> None:
+    """Same address, or a host name that keeps resolving: nothing to update."""
+    config_entry.add_to_hass(hass)
+    hass.config_entries.async_update_entry(config_entry, data={**ENTRY_DATA, "host": host})
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_DHCP}, data=dhcp())
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "already_configured"
+    assert config_entry.data["host"] == host
+    assert config_entry.title == f"Vigor {HOST}"
+
+
+async def test_dhcp_finds_an_entry_keyed_by_host(
+    hass: HomeAssistant, mock_status: AsyncMock, legacy_entry
+) -> None:
+    """Until its next start, an entry from 1.0.x only matches by address."""
+    legacy_entry.add_to_hass(hass)
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_DHCP}, data=dhcp(ip=HOST))
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "already_configured"
+
+
+async def test_dhcp_ignored(hass: HomeAssistant, mock_status: AsyncMock) -> None:
+    MockConfigEntry(domain=DOMAIN, unique_id=MAC, source=SOURCE_IGNORE, data={}).add_to_hass(hass)
+    result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_DHCP}, data=dhcp())
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "already_configured"
+
+
+# Reauth
+
+
 async def test_reauth_updates_password(hass: HomeAssistant, mock_status: AsyncMock, config_entry) -> None:
     config_entry.add_to_hass(hass)
     result = await config_entry.start_reauth_flow(hass)
     assert result["step_id"] == "reauth_confirm"
 
-    mock_status.side_effect = InvalidAuth("rid 0001")
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"username": "admin", "password": "new"}
+    )
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "reauth_successful"
+    assert config_entry.data == {**ENTRY_DATA, "password": "new"}
+    assert config_entry.unique_id == MAC
+    await _unload_after_reload(hass, config_entry)
+
+
+@ERRORS
+async def test_reauth_errors_recover(
+    hass: HomeAssistant, mock_status: AsyncMock, config_entry, error, key
+) -> None:
+    config_entry.add_to_hass(hass)
+    result = await config_entry.start_reauth_flow(hass)
+
+    mock_status.side_effect = error
     result = await hass.config_entries.flow.async_configure(
         result["flow_id"], {"username": "admin", "password": "still-wrong"}
     )
-    assert result["errors"] == {"base": "invalid_auth"}
+    assert result["type"] is FlowResultType.FORM
+    assert result["errors"] == {"base": key}
 
     mock_status.side_effect = None
     result = await hass.config_entries.flow.async_configure(
@@ -83,36 +301,110 @@ async def test_reauth_updates_password(hass: HomeAssistant, mock_status: AsyncMo
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == "reauth_successful"
     assert config_entry.data["password"] == "new"
-    assert config_entry.data["host"] == HOST
     await _unload_after_reload(hass, config_entry)
 
 
-async def test_reconfigure_switches_to_https(hass: HomeAssistant, mock_status: AsyncMock) -> None:
-    """An entry from before 0.3.0 (plain HTTP, no SSL keys) moves to HTTPS and a new address."""
+# Reconfigure
+
+
+async def test_reconfigure_moves_to_a_new_address(
+    hass: HomeAssistant, mock_status: AsyncMock, config_entry
+) -> None:
+    config_entry.add_to_hass(hass)
+    result = await config_entry.start_reconfigure_flow(hass)
+    assert result["step_id"] == "reconfigure"
+
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"host": NEW_HOST, "ssl": True, "verify_ssl": False}
+    )
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "reconfigure_successful"
+    assert config_entry.unique_id == MAC
+    assert config_entry.title == f"Vigor {NEW_HOST}"
+    assert config_entry.data == {**ENTRY_DATA, "host": NEW_HOST}
+    await _unload_after_reload(hass, config_entry)
+
+
+async def test_reconfigure_legacy_entry_switches_to_https(hass: HomeAssistant, mock_status: AsyncMock) -> None:
+    """An entry from before 0.3.0 (plain HTTP, no SSL keys, keyed by host) moves
+    to HTTPS and a new address, and to the MAC as unique ID."""
     entry = MockConfigEntry(
         domain=DOMAIN, unique_id=HOST, title=f"Vigor {HOST}",
         data={"host": HOST, "username": "admin", "password": "secret"},
     )
     entry.add_to_hass(hass)
     result = await entry.start_reconfigure_flow(hass)
-    assert result["step_id"] == "reconfigure"
     defaults = {str(key): key.default() for key in result["data_schema"].schema}
     assert defaults == {"host": HOST, "ssl": False, "verify_ssl": False}
 
     result = await hass.config_entries.flow.async_configure(
-        result["flow_id"], {"host": "192.168.1.3", "ssl": True, "verify_ssl": False}
+        result["flow_id"], {"host": NEW_HOST, "ssl": True, "verify_ssl": False}
     )
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == "reconfigure_successful"
-    assert entry.unique_id == "192.168.1.3"
-    assert entry.title == "Vigor 192.168.1.3"
-    assert entry.data == {"host": "192.168.1.3", "ssl": True, "verify_ssl": False, "username": "admin", "password": "secret"}
+    assert entry.unique_id == MAC
+    assert entry.title == f"Vigor {NEW_HOST}"
+    assert entry.data == {**ENTRY_DATA, "host": NEW_HOST}
     await _unload_after_reload(hass, entry)
+
+
+@pytest.mark.parametrize(("unique_id", "expected"), [(MAC, MAC), (HOST, NEW_HOST)])
+async def test_reconfigure_without_dashboard(
+    hass: HomeAssistant, mock_status: AsyncMock, dashboard, unique_id: str, expected: str
+) -> None:
+    """No MAC to check: a MAC entry keeps it, an entry keyed by host follows the host."""
+    dashboard["system"] = None
+    entry = MockConfigEntry(domain=DOMAIN, unique_id=unique_id, data=dict(ENTRY_DATA), title=f"Vigor {HOST}")
+    entry.add_to_hass(hass)
+    result = await entry.start_reconfigure_flow(hass)
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"host": NEW_HOST, "ssl": True, "verify_ssl": False}
+    )
+    assert result["reason"] == "reconfigure_successful"
+    assert entry.unique_id == expected
+    assert entry.data["host"] == NEW_HOST
+    await _unload_after_reload(hass, entry)
+
+
+@ERRORS
+async def test_reconfigure_errors_recover(
+    hass: HomeAssistant, mock_status: AsyncMock, config_entry, error, key
+) -> None:
+    config_entry.add_to_hass(hass)
+    result = await config_entry.start_reconfigure_flow(hass)
+    user_input = {"host": NEW_HOST, "ssl": True, "verify_ssl": False}
+
+    mock_status.side_effect = error
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], user_input)
+    assert result["type"] is FlowResultType.FORM
+    assert result["errors"] == {"base": key}
+    # The form keeps what the user typed.
+    assert {str(k): k.default() for k in result["data_schema"].schema}["host"] == NEW_HOST
+
+    mock_status.side_effect = None
+    result = await hass.config_entries.flow.async_configure(result["flow_id"], user_input)
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "reconfigure_successful"
+    assert config_entry.data["host"] == NEW_HOST
+    await _unload_after_reload(hass, config_entry)
+
+
+async def test_reconfigure_rejects_another_modem(hass: HomeAssistant, mock_status: AsyncMock) -> None:
+    """The new address answers with another MAC: that is a new device, not this entry."""
+    entry = MockConfigEntry(domain=DOMAIN, unique_id=OTHER_MAC, data=dict(ENTRY_DATA), title=f"Vigor {HOST}")
+    entry.add_to_hass(hass)
+    result = await entry.start_reconfigure_flow(hass)
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"host": NEW_HOST, "ssl": True, "verify_ssl": False}
+    )
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "wrong_device"
+    assert entry.data["host"] == HOST
 
 
 async def test_reconfigure_rejects_other_entrys_host(hass: HomeAssistant, mock_status: AsyncMock, config_entry) -> None:
     config_entry.add_to_hass(hass)
-    other = MockConfigEntry(domain=DOMAIN, unique_id="192.168.1.3", data={**config_entry.data, "host": "192.168.1.3"})
+    other = MockConfigEntry(domain=DOMAIN, unique_id=OTHER_MAC, data={**config_entry.data, "host": NEW_HOST})
     other.add_to_hass(hass)
     result = await other.start_reconfigure_flow(hass)
     result = await hass.config_entries.flow.async_configure(
@@ -120,6 +412,39 @@ async def test_reconfigure_rejects_other_entrys_host(hass: HomeAssistant, mock_s
     )
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == "already_configured"
+    mock_status.assert_not_called()
+
+
+async def test_reconfigure_rejects_other_entrys_modem(
+    hass: HomeAssistant, mock_status: AsyncMock, config_entry
+) -> None:
+    """An entry keyed by host cannot take the MAC another entry already has."""
+    config_entry.add_to_hass(hass)
+    legacy = MockConfigEntry(domain=DOMAIN, unique_id=NEW_HOST, data={**ENTRY_DATA, "host": NEW_HOST})
+    legacy.add_to_hass(hass)
+    result = await legacy.start_reconfigure_flow(hass)
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"host": "vigor.lan", "ssl": True, "verify_ssl": False}
+    )
+    assert result["type"] is FlowResultType.ABORT
+    assert result["reason"] == "already_configured"
+    assert legacy.unique_id == NEW_HOST
+
+
+async def test_reconfigure_legacy_entry_replaces_an_ignored_discovery(
+    hass: HomeAssistant, mock_status: AsyncMock, legacy_entry
+) -> None:
+    """The modem moved, its discovery was ignored, then the old entry is pointed there."""
+    MockConfigEntry(domain=DOMAIN, unique_id=MAC, source=SOURCE_IGNORE, data={}).add_to_hass(hass)
+    legacy_entry.add_to_hass(hass)
+    result = await legacy_entry.start_reconfigure_flow(hass)
+    result = await hass.config_entries.flow.async_configure(
+        result["flow_id"], {"host": NEW_HOST, "ssl": True, "verify_ssl": False}
+    )
+    assert result["reason"] == "reconfigure_successful"
+    assert legacy_entry.unique_id == MAC
+    assert hass.config_entries.async_entries(DOMAIN, include_ignore=True) == [legacy_entry]
+    await _unload_after_reload(hass, legacy_entry)
 
 
 async def test_client_url_follows_ssl(hass: HomeAssistant) -> None:

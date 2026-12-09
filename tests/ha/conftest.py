@@ -14,6 +14,8 @@ from custom_components.draytek_vigor.const import DOMAIN
 from custom_components.draytek_vigor.protocol import PORT_1G, PORT_DOWN, DslStatus, SystemStatus
 
 HOST = "192.168.1.2"
+# Placeholder with a DrayTek prefix, as in the fixtures; format_mac() spelling.
+MAC = "00:1d:aa:00:00:01"
 ENTRY_DATA = {"host": HOST, "ssl": True, "verify_ssl": False, "username": "admin", "password": "secret"}
 
 
@@ -78,4 +80,10 @@ def mock_status(dashboard) -> Generator[AsyncMock]:
 
 @pytest.fixture
 def config_entry() -> MockConfigEntry:
+    return MockConfigEntry(domain=DOMAIN, unique_id=MAC, data=dict(ENTRY_DATA), title=f"Vigor {HOST}")
+
+
+@pytest.fixture
+def legacy_entry() -> MockConfigEntry:
+    """An entry from 1.0.x or older: keyed by host."""
     return MockConfigEntry(domain=DOMAIN, unique_id=HOST, data=dict(ENTRY_DATA), title=f"Vigor {HOST}")

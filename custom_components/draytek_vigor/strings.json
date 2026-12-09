@@ -1,5 +1,6 @@
 {
   "config": {
+    "flow_title": "Vigor {host}",
     "step": {
       "user": {
         "title": "DrayTek Vigor",
@@ -13,6 +14,22 @@
         },
         "data_description": {
           "host": "IP address or host name of the modem, e.g. 192.168.1.1.",
+          "ssl": "Talk to the modem over HTTPS. Turn off only if HTTPS management is disabled on the modem.",
+          "verify_ssl": "Leave off: the modem's own certificate is self-signed and would be rejected.",
+          "username": "Web user of the modem, usually admin. The reboot button needs a user that may reboot.",
+          "password": "Password of that web user."
+        }
+      },
+      "discovery_confirm": {
+        "title": "DrayTek Vigor",
+        "description": "Found a DrayTek device at {host}. Enter the web login of the modem to add it.",
+        "data": {
+          "ssl": "Use HTTPS",
+          "verify_ssl": "Verify the certificate",
+          "username": "Username",
+          "password": "Password"
+        },
+        "data_description": {
           "ssl": "Talk to the modem over HTTPS. Turn off only if HTTPS management is disabled on the modem.",
           "verify_ssl": "Leave off: the modem's own certificate is self-signed and would be rejected.",
           "username": "Web user of the modem, usually admin. The reboot button needs a user that may reboot.",
@@ -54,7 +71,8 @@
     "abort": {
       "already_configured": "This modem is already set up",
       "reauth_successful": "Login updated",
-      "reconfigure_successful": "Connection updated"
+      "reconfigure_successful": "Connection updated",
+      "wrong_device": "Another modem answers at this address. Add it as a new device instead."
     }
   },
   "entity": {
@@ -196,6 +214,12 @@
   "exceptions": {
     "reboot_failed": {
       "message": "Reboot failed: {error}"
+    },
+    "login_rejected": {
+      "message": "The modem rejected the login: {error}"
+    },
+    "update_failed": {
+      "message": "Cannot read the status of the modem: {error}"
     }
   }
 }

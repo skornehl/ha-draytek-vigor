@@ -75,6 +75,12 @@ def test_decode_rejects_garbage():
             protocol.decode(body)
 
 
+def test_decode_rejects_non_objects():
+    raw = base64.b64encode(b"[1,2]").decode()
+    with pytest.raises(protocol.ProtocolError, match="not a JSON object"):
+        protocol.decode(f"{raw.count('=')}{raw.rstrip('=')}")
+
+
 def test_login_hashes_password():
     payload = protocol.login_payload("admin", "geheim")
     entry = payload["ct"][0]
@@ -131,6 +137,17 @@ def test_rates_are_normalised_to_kbps():
     assert s.stream["Actual Rate"] == (116800, 46719)
     assert s.stream["Attainable Rate"] == (131000, None)
     assert s.stream["SNR Margin"] == (9.3, 8)
+
+
+def test_numbers_and_options_as_json_values():
+    """A firmware that sends numbers instead of text, or another option word."""
+    data = json.loads(json.dumps(SAMPLE))
+    setting = data["ct"][0]["0MONITORING_DSL_GENERAL"][0]
+    setting["Stream_Table"][0].update(Downstream=116797, Upstream=46719.5)
+    setting["End_Table"][0].update(Near_End="AUTO", Far_End=None)
+    s = protocol.parse_dsl_status(data)
+    assert s.stream["Actual Rate"] == (116797, 46719.5)
+    assert s.end["Bitswap"] == (None, None)
 
 
 def test_real_idle_response():

@@ -9,6 +9,9 @@ from .coordinator import VigorConfigEntry, VigorCoordinator
 from .entity import VigorEntity
 from .protocol import PORT_DOWN
 
+# The coordinator does the polling; entities only read its data.
+PARALLEL_UPDATES = 0
+
 
 async def async_setup_entry(
     hass: HomeAssistant, entry: VigorConfigEntry, async_add_entities: AddConfigEntryEntitiesCallback

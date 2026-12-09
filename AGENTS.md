@@ -41,6 +41,21 @@ Home Assistant custom integration (HACS) for the DrayTek Vigor 167 DSL modem.
   detaches the session right after, so the request dies half-way.
 - `strings.json`, `translations/en.json` and `translations/de.json` stay
   key-identical; `en.json` is a copy of `strings.json`.
+- The config entry's unique ID is the modem's LAN MAC (`format_mac`) from the
+  dashboard, the host only when a firmware has no dashboard. Entries from
+  1.0.x are keyed by host and switch to the MAC after their first successful
+  poll (`__init__._async_unique_id_to_mac`), not in `async_migrate_entry`: that
+  would need the modem and fail the entry while it is offline. Entity unique
+  IDs and the device identifier use the entry ID and never change.
+- DHCP discovery matches DrayTek's OUIs (`001DAA`, `00507F`, `1449BC`, from
+  the IEEE registry) and `registered_devices`. It moves an entry to a new
+  address only when the entry was set up by IP and the modem no longer
+  answers at the old one (else the login could follow a forged DHCP packet);
+  a host name stays.
+- `custom_components/draytek_vigor/quality_scale.yaml` tracks the Home
+  Assistant quality scale; update it with every change to a rule's status.
+  CI fails below 95 % coverage, and `mypy` (strict, `pyproject.toml`) runs
+  against the oldest supported Home Assistant, which still types voluptuous.
 - Writes need the CSRF token from the `x-csrf-token` response header (sent
   back as header and `_token`); a random token only works for reads. Logout
   (`event`/553) and reboot (`0REBOOT`/555, answer `0006@1POP_REBOOTING`) were
