@@ -14,7 +14,7 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 from custom_components.draytek_vigor.api import CannotConnect, InvalidAuth
 from custom_components.draytek_vigor.const import DOMAIN
 
-from .conftest import ENTRY_DATA, HOST, MAC
+from .conftest import ENTRY_DATA, HOST, MAC, synced_status
 
 OTHER_MAC = "00:1d:aa:00:00:02"
 NEW_HOST = "192.168.1.3"
@@ -171,14 +171,14 @@ async def test_dhcp_dashboard_mac_already_configured(
 async def test_dhcp_moves_a_known_modem_to_its_new_address(
     hass: HomeAssistant, mock_status: AsyncMock, config_entry
 ) -> None:
+    """The modem moved right after a good poll: the DHCP packet comes first."""
     config_entry.add_to_hass(hass)
     assert await hass.config_entries.async_setup(config_entry.entry_id)
     await hass.async_block_till_done()
-    # Gone from its old address.
-    mock_status.side_effect = CannotConnect("timeout")
-    await config_entry.runtime_data.async_refresh()
-    mock_status.side_effect = None
+    assert config_entry.runtime_data.last_update_success
 
+    # Nothing answers at the old address; the reload then finds the modem at the new one.
+    mock_status.side_effect = [CannotConnect("timeout"), synced_status()]
     result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_DHCP}, data=dhcp())
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == "already_configured"
@@ -196,10 +196,12 @@ async def test_dhcp_does_not_move_a_modem_that_still_answers(
     config_entry.add_to_hass(hass)
     assert await hass.config_entries.async_setup(config_entry.entry_id)
     await hass.async_block_till_done()
+    polls = mock_status.await_count
 
     result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_DHCP}, data=dhcp())
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == "already_configured"
+    assert mock_status.await_count == polls + 1  # asked the old address
     assert config_entry.data["host"] == HOST
     assert config_entry.title == f"Vigor {HOST}"
 

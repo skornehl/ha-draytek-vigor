@@ -47,19 +47,24 @@ def _login_schema(defaults: Mapping[str, Any]) -> dict[vol.Marker, Any]:
     }
 
 
-def _follows_new_address(entry: ConfigEntry, host: str) -> bool:
+async def _async_follows_new_address(entry: ConfigEntry, host: str) -> bool:
     """Whether discovery may move the entry to host.
 
     Only an entry set up with an IP address follows; a host name keeps
     resolving on its own and stays as the user entered it. A modem that still
     answers at its address has not moved: another address for its MAC is a
     second interface or a forged DHCP packet, and following it would send the
-    login there.
+    login there. The last poll may predate the move, and Home Assistant does
+    not announce the same address twice, so the old address is asked now.
     """
     current = entry.data.get(CONF_HOST)
     if not (isinstance(current, str) and current != host and is_ip_address(current)):
         return False
-    return not (entry.state is ConfigEntryState.LOADED and entry.runtime_data.last_update_success)
+    if entry.state is not ConfigEntryState.LOADED:
+        return True
+    coordinator = entry.runtime_data
+    await coordinator.async_refresh()
+    return not coordinator.last_update_success
 
 
 class VigorConfigFlow(ConfigFlow, domain=DOMAIN):
@@ -109,7 +114,7 @@ class VigorConfigFlow(ConfigFlow, domain=DOMAIN):
         mac = format_mac(discovery_info.macaddress)
         await self.async_set_unique_id(mac)
         entry = self.hass.config_entries.async_entry_for_domain_unique_id(DOMAIN, mac)
-        if entry is not None and _follows_new_address(entry, host):
+        if entry is not None and await _async_follows_new_address(entry, host):
             if entry.title == entry_title(entry.data[CONF_HOST]):
                 self.hass.config_entries.async_update_entry(entry, title=entry_title(host))
             self._abort_if_unique_id_configured(updates={CONF_HOST: host})
