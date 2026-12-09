@@ -81,7 +81,30 @@ without this step.
 restart Home Assistant.
 
 The Marketplace opens the setup right after the install. Otherwise use
-*Settings → Devices & services → Add integration → DrayTek Vigor*.
+*Settings → Devices & services → Add integration → DrayTek Vigor*. The setup
+asks for:
+
+| Field | What to enter |
+|---|---|
+| Host | IP address or host name of the modem, as you open its web UI |
+| Use HTTPS | On (default). Off only if HTTPS management is off on the modem |
+| Verify the certificate | Off (default): the modem's certificate is self-signed |
+| Username | A web user of the modem, usually `admin`; the reboot button needs one that may reboot |
+| Password | That user's password |
+
+The login is checked before the entry is saved.
+
+**Discovery.** When Home Assistant sees the modem on its network, it offers
+it under *Settings → Devices & services → Discovered*; you only enter the web
+login. Home Assistant's DHCP discovery recognizes DrayTek's MAC address
+prefixes, from a DHCP request, its own network scan or a router integration's
+device tracker. That needs the modem in the same network segment as Home
+Assistant; a modem in a subnet of its own, as is common in bridge mode, is not
+found and is added by hand. DrayTek routers carry the same prefixes, so they
+may be offered too: only the Vigor 167 works, ignore the others.
+
+If a modem set up by IP address shows up at a new address, discovery moves the
+entry there. A host name stays as you entered it.
 
 Entries set up before 0.3.0 keep using HTTP. Switch them with
 *DrayTek Vigor → ⋮ → Reconfigure*; the entities and their history stay.
@@ -115,6 +138,17 @@ use the `total_increasing` state class, so a reset to zero does not break
 long-term statistics. A firmware without the dashboard still gets all DSL
 entities.
 
+## Use cases
+
+- Get a notification when the DSL line loses sync, and see how long it was
+  down (*DSL connected since*).
+- Follow sync rate, SNR margin and attenuation over weeks: a falling margin
+  or rising error counters show a degrading line before it drops, and the
+  history backs up a complaint to the provider.
+- Reboot the modem from an automation or a dashboard when the line hangs,
+  also while polling fails.
+- See whether the router behind the modem still has a link on its LAN port.
+
 ## Automations
 
 The integration fires no events of its own; the sync sensor is the trigger.
@@ -147,6 +181,65 @@ sensor is `binary_sensor.draytek_vigor_dsl_synchronisation`; check yours under
 *Settings → Devices & services → DrayTek Vigor → ⋮ → Download diagnostics*
 gives the parsed DSL and dashboard status with user, password and MAC
 redacted. Attach it to issues about missing or wrong values.
+
+## Troubleshooting
+
+### Setup says it cannot reach the modem's web API
+
+**Cause:** the address is wrong, or the modem does not answer the protocol
+that is selected. The modem answers HTTPS only when HTTPS management is on,
+and with *Force HTTPS* on it redirects plain HTTP requests, which the
+integration cannot follow.
+
+**Fix:** open the web UI in a browser from the same network as Home
+Assistant, with the address you entered. If it only works over `http://`,
+turn off *Use HTTPS*; otherwise keep it on. Leave *Verify the certificate*
+off, since the modem's own certificate is self-signed.
+
+### The login is rejected although the password is right
+
+**Cause:** the modem allows only a few web sessions at once and rejects
+further logins with the same answer as a wrong password. Browser tabs with
+the web UI and other tools hold sessions until they time out.
+
+**Fix:** log out of the web UI in the browser and wait a few minutes. Home
+Assistant retries on its own; only after three rejections in a row does it
+ask for the password again, with a re-authentication prompt under
+*Settings → Devices & services*.
+
+### LAN port, uptime, CPU or memory entities are missing
+
+**Cause:** these come from the modem's dashboard and are only created when
+the first poll after a start got it.
+
+**Fix:** *Settings → Devices & services → DrayTek Vigor → ⋮ → Reload*. If they
+still do not show, the firmware has no dashboard; please open an issue (see
+[Contributing](#contributing)).
+
+### The modem has a new address
+
+**Fix:** *DrayTek Vigor → ⋮ → Reconfigure* and enter it; the entities and their
+history stay. A modem set up by IP address and found by discovery moves on its
+own. If reconfiguring says another modem answers at this address, it reports
+a different MAC address: add it as a new device, and delete the old entry if
+the modem was replaced.
+
+### The log says two entries are the same modem
+
+**Cause:** the modem was set up twice, for example by IP address and by host
+name, before the integration keyed entries by MAC address.
+
+**Fix:** delete one of the two entries.
+
+## Removing the integration
+
+1. *Settings → Devices & services → DrayTek Vigor → ⋮ → Delete*. Home
+   Assistant logs out of the modem's web UI; nothing is left behind on the
+   modem.
+2. Remove the repository in the Marketplace or in HACS and restart Home
+   Assistant.
+3. If you created a web user on the modem only for Home Assistant, delete it
+   in the modem's web UI.
 
 ## Not yet supported
 
@@ -242,7 +335,13 @@ English in code and docs.
   `tests/test_protocol.py` runs with plain `pytest`.
 - The whole suite needs `pytest-homeassistant-custom-component` in one of
   the versions in `.github/workflows/validate.yml` (oldest supported and a
-  current Home Assistant), then `pytest -q tests`.
+  current Home Assistant), then `pytest -q tests`. CI adds
+  `--cov=custom_components.draytek_vigor --cov-fail-under=95`.
+- `tests/ha/test_api.py` runs the client against a fake modem on
+  `127.0.0.1`, built from the responses in `tests/fixtures/`.
+- Typing is `mypy --strict` (settings in `pyproject.toml`), checked against
+  the oldest supported Home Assistant: install its
+  `pytest-homeassistant-custom-component` and `mypy`, then run `mypy`.
 - Every parser change needs a test with a real, redacted response in
   `tests/fixtures/` (MAC addresses replaced, `td` zeroed).
 - When touching the reboot, keep `Reboot_With: Current Configuration`: the
