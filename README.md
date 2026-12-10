@@ -5,6 +5,7 @@
 [![Home Assistant 2025.6+](https://img.shields.io/badge/Home%20Assistant-2025.6%2B-18BCF2?style=for-the-badge&logo=homeassistant&logoColor=white)](https://www.home-assistant.io/)
 [![Checks](https://img.shields.io/github/actions/workflow/status/skornehl/ha-draytek-vigor/validate.yml?branch=main&style=for-the-badge&label=checks)](https://github.com/skornehl/ha-draytek-vigor/actions/workflows/validate.yml)
 [![License](https://img.shields.io/github/license/skornehl/ha-draytek-vigor?style=for-the-badge&color=9333EA)](https://github.com/skornehl/ha-draytek-vigor/blob/main/LICENSE)
+[![Buy Me a Coffee](https://img.shields.io/badge/Buy%20Me%20a%20Coffee-support-yellow?style=for-the-badge&logo=buymeacoffee&logoColor=black)](https://buymeacoffee.com/skornehl)
 
 Shows a **DrayTek Vigor 167** modem (firmware 5.x) in Home Assistant: DSL
 sync, sync and attainable rates, SNR margin, attenuation and the line error
@@ -358,3 +359,7 @@ Kochie (Apache-2.0); see [NOTICE](NOTICE). No code was copied.
 
 This integration was built with the help of
 [Claude Code](https://claude.com/claude-code) by Anthropic.
+
+## Support
+
+If this saves you time, you can [buy me a coffee](https://buymeacoffee.com/skornehl).
