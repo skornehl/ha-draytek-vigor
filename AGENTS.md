@@ -70,7 +70,9 @@ The same in all of Sebastian's repositories.
   never hand it to `entry.async_on_unload`: HA only starts that coroutine and
   detaches the session right after, so the request dies half-way.
 - `strings.json`, `translations/en.json` and `translations/de.json` stay
-  key-identical; `en.json` is a copy of `strings.json`.
+  key-identical; `en.json` is a copy of `strings.json`. An error Home Assistant
+  shows gets a translation key and placeholders without English text in them
+  (`VigorError` in `api.py`); `tests/test_translations.py` checks both.
 - The config entry's unique ID is the modem's LAN MAC (`format_mac`) from the
   dashboard, the host only when a firmware has no dashboard. Entries from
   1.0.x are keyed by host and switch to the MAC after their first successful

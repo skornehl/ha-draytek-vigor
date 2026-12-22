@@ -13,16 +13,19 @@ from dataclasses import dataclass
 import hashlib
 import json
 from pathlib import Path
+from string import Formatter
 from typing import Any
+from unittest.mock import Mock, patch
 
-from aiohttp import web
+from aiohttp import ClientConnectorCertificateError, web
 from aiohttp.test_utils import TestServer
 import pytest
 
 from homeassistant.core import HomeAssistant
 
+import custom_components.draytek_vigor
 from custom_components.draytek_vigor import create_client
-from custom_components.draytek_vigor.api import CannotConnect, InvalidAuth, VigorClient
+from custom_components.draytek_vigor.api import CannotConnect, InvalidAuth, VigorClient, VigorError
 from custom_components.draytek_vigor.protocol import (
     CSRF_HEADER,
     DASHBOARD_PID,
@@ -35,6 +38,7 @@ from custom_components.draytek_vigor.protocol import (
 )
 
 FIXTURES = Path(__file__).parents[1] / "fixtures"
+STRINGS = Path(custom_components.draytek_vigor.__file__).with_name("strings.json")
 LOGIN = ("event", "552")
 LOGOUT = ("event", "553")
 DSL = (DSL_PID, "501")
@@ -48,6 +52,13 @@ REBOOT_RECORD = {"Name": "Reboot", "Reboot_With": "Factory Default Configuration
 
 def _fixture(name: str) -> dict[str, Any]:
     return json.loads((FIXTURES / name).read_text())
+
+
+def _assert_shown(err: VigorError, key: str, **placeholders: str) -> None:
+    """The error has a text for the user, and that text gets just the values it needs."""
+    assert (err.translation_key, err.placeholders) == (key, placeholders)
+    text = json.loads(STRINGS.read_text(encoding="utf-8"))["exceptions"][key]["message"]
+    assert {name for _, name, _, _ in Formatter().parse(text) if name is not None} == set(placeholders)
 
 
 @dataclass
@@ -213,8 +224,9 @@ async def test_explicit_login(client: VigorClient, modem: FakeModem) -> None:
 
 async def test_wrong_password(hass: HomeAssistant, modem: FakeModem) -> None:
     client = _client(hass, modem.host, password="wrong")
-    with pytest.raises(InvalidAuth, match="rid 0001"):
+    with pytest.raises(InvalidAuth, match="rid 0001") as err:
         await client.async_get_status()
+    _assert_shown(err.value, "login_rejected", code="0001")
     # Not logged in: closing sends no logout.
     await client.async_close()
     assert modem.requests == [LOGIN]
@@ -222,22 +234,46 @@ async def test_wrong_password(hass: HomeAssistant, modem: FakeModem) -> None:
 
 async def test_unreachable(hass: HomeAssistant) -> None:
     client = _client(hass, "127.0.0.1:1")
-    with pytest.raises(CannotConnect, match="127.0.0.1:1"):
+    with pytest.raises(CannotConnect, match="127.0.0.1:1") as err:
         await client.async_get_status()
+    _assert_shown(err.value, "cannot_connect", url="http://127.0.0.1:1")
     await client.async_close()
 
 
-async def test_answer_rejected_after_login(client: VigorClient, modem: FakeModem) -> None:
-    modem.answers[DSL_PID] = {"rid": "2010"}
-    with pytest.raises(CannotConnect, match="failed after login"):
+@pytest.mark.parametrize(
+    ("error", "key"),
+    [
+        (TimeoutError(), "timeout"),
+        (ClientConnectorCertificateError(Mock(), Exception("self-signed")), "certificate_rejected"),
+    ],
+)
+async def test_connection_errors_are_told_apart(client: VigorClient, modem: FakeModem, error, key: str) -> None:
+    with patch.object(client._session, "post", side_effect=error), pytest.raises(CannotConnect) as err:
+        await client.async_get_status()
+    _assert_shown(err.value, key, url=f"http://{modem.host}")
+
+
+async def test_answer_is_not_the_api(client: VigorClient, modem: FakeModem) -> None:
+    """Something else answers at the address, or the modem redirects to HTTPS."""
+    modem.answers[DSL_PID] = "<html>"
+    with pytest.raises(CannotConnect, match="unexpected answer") as err:
         await client.async_get_dsl_status()
+    _assert_shown(err.value, "unexpected_answer", status="200")
+
+
+async def test_answer_rejected_after_login(client: VigorClient, modem: FakeModem) -> None:
+    modem.answers[DSL_PID] = {"rid": "2010@1POP_MADE_UP"}
+    with pytest.raises(CannotConnect, match="failed after login") as err:
+        await client.async_get_dsl_status()
+    _assert_shown(err.value, "request_refused", code="2010")
     assert modem.requests == [LOGIN, DSL]
 
 
 async def test_unparsable_answer_after_login(client: VigorClient, modem: FakeModem) -> None:
     modem.answers[DSL_PID] = {"rid": "0000", "ct": []}
-    with pytest.raises(CannotConnect, match="Setting"):
+    with pytest.raises(CannotConnect, match="Setting") as err:
         await client.async_get_dsl_status()
+    _assert_shown(err.value, "missing_data")
 
 
 @pytest.mark.parametrize("answer", [{"rid": "2010_1"}, {"rid": "0000", "ct": [[]]}, "<html>"])
@@ -267,8 +303,9 @@ async def test_reboot(client: VigorClient, modem: FakeModem) -> None:
 
 async def test_reboot_rejected_keeps_the_session(client: VigorClient, modem: FakeModem) -> None:
     modem.reboot_answer = {"rid": "2033"}
-    with pytest.raises(CannotConnect, match="reboot not accepted"):
+    with pytest.raises(CannotConnect, match="reboot not accepted") as err:
         await client.async_reboot()
+    _assert_shown(err.value, "reboot_refused", code="2033")
     modem.sessions.add("s1")  # the fake drops sessions on a reboot request
     await client.async_get_dsl_status()
     assert modem.requests == [LOGIN, REBOOT_READ, REBOOT, DSL]

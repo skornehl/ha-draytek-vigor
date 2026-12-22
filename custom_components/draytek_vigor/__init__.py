@@ -19,9 +19,11 @@ from homeassistant.const import (
     Platform,
 )
 from homeassistant.core import Event, HomeAssistant, callback
+from homeassistant.exceptions import ConfigEntryNotReady
 from homeassistant.helpers import entity_registry as er
 from homeassistant.helpers.aiohttp_client import async_create_clientsession
 from homeassistant.helpers.device_registry import format_mac
+from homeassistant.helpers.update_coordinator import UpdateFailed
 
 from .api import VigorClient
 from .const import DOMAIN
@@ -161,9 +163,18 @@ async def async_setup_entry(hass: HomeAssistant, entry: VigorConfigEntry) -> boo
     coordinator = VigorCoordinator(hass, entry, client)
     try:
         await coordinator.async_config_entry_first_refresh()
-    except Exception:
+    except Exception as err:
         # Not ready or reauth: the setup is retried with a new client.
         await client.async_logout()
+        cause = coordinator.last_exception
+        if isinstance(err, ConfigEntryNotReady) and isinstance(cause, UpdateFailed):
+            # Older Home Assistant versions raise it without the translation
+            # key, and the reason on the integration page stays English.
+            raise ConfigEntryNotReady(
+                translation_domain=DOMAIN,
+                translation_key=cause.translation_key,
+                translation_placeholders=cause.translation_placeholders,
+            ) from cause
         raise
     entry.runtime_data = coordinator
     await _async_unique_id_to_mac(hass, entry, modem_mac(coordinator.data.system))

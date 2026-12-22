@@ -1,6 +1,8 @@
 """Modem reboot button."""
 from __future__ import annotations
 
+import logging
+
 from homeassistant.components.button import ButtonDeviceClass, ButtonEntity
 from homeassistant.const import EntityCategory
 from homeassistant.core import HomeAssistant
@@ -11,6 +13,8 @@ from .api import VigorError
 from .const import DOMAIN
 from .coordinator import VigorConfigEntry
 from .entity import VigorEntity
+
+_LOGGER = logging.getLogger(__name__)
 
 # One reboot request at a time.
 PARALLEL_UPDATES = 1
@@ -37,8 +41,10 @@ class VigorRebootButton(VigorEntity, ButtonEntity):
         try:
             await self.coordinator.client.async_reboot()
         except VigorError as err:
+            # The translated text leaves the technical cause out.
+            _LOGGER.debug("Reboot failed: %s", err)
             raise HomeAssistantError(
                 translation_domain=DOMAIN,
-                translation_key="reboot_failed",
-                translation_placeholders={"error": str(err)},
+                translation_key=err.translation_key,
+                translation_placeholders=err.placeholders,
             ) from err

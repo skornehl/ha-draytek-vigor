@@ -76,20 +76,27 @@ class VigorCoordinator(DataUpdateCoordinator[VigorData]):
             # A rejected login can also mean "too many sessions" or a temporary
             # lockout, so only ask for a new password when it keeps happening.
             rejections = self._rejections.get(entry_id, 0) + 1
-            error = {"error": str(err)}
             if rejections >= LOGIN_REJECTIONS_BEFORE_REAUTH:
                 # Start over once the reauth flow has reloaded the entry.
                 self._rejections.pop(entry_id, None)
                 raise ConfigEntryAuthFailed(
-                    translation_domain=DOMAIN, translation_key="login_rejected", translation_placeholders=error
+                    translation_domain=DOMAIN,
+                    translation_key=err.translation_key,
+                    translation_placeholders=err.placeholders,
                 ) from err
             self._rejections[entry_id] = rejections
             raise UpdateFailed(
-                translation_domain=DOMAIN, translation_key="login_rejected", translation_placeholders=error
+                translation_domain=DOMAIN,
+                translation_key=err.translation_key,
+                translation_placeholders=err.placeholders,
             ) from err
         except VigorError as err:
+            # The translated text leaves the technical cause out.
+            _LOGGER.debug("Update failed: %s", err)
             raise UpdateFailed(
-                translation_domain=DOMAIN, translation_key="update_failed", translation_placeholders={"error": str(err)}
+                translation_domain=DOMAIN,
+                translation_key=err.translation_key,
+                translation_placeholders=err.placeholders,
             ) from err
         self._rejections.pop(entry_id, None)
 

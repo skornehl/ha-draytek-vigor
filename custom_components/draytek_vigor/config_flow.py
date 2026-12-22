@@ -84,6 +84,8 @@ class VigorConfigFlow(ConfigFlow, domain=DOMAIN):
             return {"base": "invalid_auth"}, None
         except CannotConnect as err:
             _LOGGER.debug("Cannot connect: %s", err)
+            if err.translation_key == "certificate_rejected":
+                return {"base": "certificate_rejected"}, None
             return {"base": "cannot_connect"}, None
         except Exception:
             _LOGGER.exception("Unexpected error while validating the modem")

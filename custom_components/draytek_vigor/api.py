@@ -48,7 +48,16 @@ T = TypeVar("T")
 
 
 class VigorError(Exception):
-    """Base error."""
+    """Base error.
+
+    Home Assistant shows the text behind translation_key ("exceptions" in
+    strings.json) in the user's language; message is for the log only.
+    """
+
+    def __init__(self, message: str, *, translation_key: str, placeholders: dict[str, str]) -> None:
+        super().__init__(message)
+        self.translation_key = translation_key
+        self.placeholders = placeholders
 
 
 class CannotConnect(VigorError):
@@ -63,6 +72,11 @@ class InvalidAuth(VigorError):
     """Login rejected."""
 
 
+def _code(data: dict[str, Any]) -> dict[str, str]:
+    """Placeholder with the modem's result code (rid), "0006@1POP_REBOOTING" -> "0006"."""
+    return {"code": str(data.get("rid", "-")).split("@")[0]}
+
+
 class VigorClient:
     """One logged-in web session.
 
@@ -74,7 +88,8 @@ class VigorClient:
         self, session: aiohttp.ClientSession, host: str, username: str, password: str, use_https: bool = False
     ) -> None:
         self._session = session
-        self._url = f"{'https' if use_https else 'http'}://{host}{PATH}"
+        self._base_url = f"{'https' if use_https else 'http'}://{host}"
+        self._url = f"{self._base_url}{PATH}"
         self._username = username
         self._password = password
         self._csrf = ""
@@ -96,12 +111,24 @@ class VigorClient:
                 if token := resp.headers.get(CSRF_HEADER):
                     self._csrf = token
         except (aiohttp.ClientError, TimeoutError, ValueError) as err:
-            raise CannotConnect(f"{self._url}: {err}") from err
+            if isinstance(err, TimeoutError):
+                key = "timeout"
+            elif isinstance(err, aiohttp.ClientConnectorCertificateError):
+                key = "certificate_rejected"
+            else:
+                key = "cannot_connect"
+            raise CannotConnect(
+                f"{self._url}: {err!r}", translation_key=key, placeholders={"url": self._base_url}
+            ) from err
         try:
             return decode(body)
         except ProtocolError as err:
             # Expired session (redirect/login page) or "Force HTTPS" switched on.
-            raise BadResponse(f"unexpected answer (HTTP {resp.status}): {err}") from err
+            raise BadResponse(
+                f"unexpected answer (HTTP {resp.status}): {err}",
+                translation_key="unexpected_answer",
+                placeholders={"status": str(resp.status)},
+            ) from err
 
     def _forget_session(self) -> None:
         self._csrf = ""
@@ -124,7 +151,9 @@ class VigorClient:
         data = await self._post(LOGIN_PID, LOGIN_OP, login_payload(self._username, self._password))
         if not is_ok(data):
             # The rid does not say why (wrong password, too many sessions, lockout).
-            raise InvalidAuth(f"login rejected (rid {data.get('rid')})")
+            raise InvalidAuth(
+                f"login rejected (rid {data.get('rid')})", translation_key="login_rejected", placeholders=_code(data)
+            )
         self._logged_in = True
 
     async def async_login(self) -> None:
@@ -150,11 +179,15 @@ class VigorClient:
         await self._login_unlocked()
         data = await self._post(pid, op, payload)
         if not is_ok(data):
-            raise CannotConnect(f"{pid} failed after login (rid {data.get('rid')})")
+            raise CannotConnect(
+                f"{pid} failed after login (rid {data.get('rid')})",
+                translation_key="request_refused",
+                placeholders=_code(data),
+            )
         try:
             return parse(data)
         except ProtocolError as err:
-            raise CannotConnect(str(err)) from err
+            raise CannotConnect(f"{pid}: {err}", translation_key="missing_data", placeholders={}) from err
 
     async def async_get_dsl_status(self) -> DslStatus:
         async with self._lock:
@@ -197,7 +230,11 @@ class VigorClient:
                 return
             if not is_reboot_accepted(data):
                 # Session is still valid; keep it.
-                raise CannotConnect(f"reboot not accepted (rid {data.get('rid')})")
+                raise CannotConnect(
+                    f"reboot not accepted (rid {data.get('rid')})",
+                    translation_key="reboot_refused",
+                    placeholders=_code(data),
+                )
             self._forget_session()
 
     async def async_logout(self) -> None:

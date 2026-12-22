@@ -65,11 +65,13 @@
     },
     "error": {
       "cannot_connect": "Cannot reach the modem's web API (wrong address, or HTTP/HTTPS switched off?)",
+      "certificate_rejected": "The modem's certificate was rejected. Turn off \"Verify the certificate\" if it is self-signed",
       "invalid_auth": "Username or password wrong",
       "unknown": "Unexpected error, see the log"
     },
     "abort": {
       "already_configured": "This modem is already set up",
+      "already_in_progress": "This modem is already being set up",
       "reauth_successful": "Login updated",
       "reconfigure_successful": "Connection updated",
       "wrong_device": "Another modem answers at this address. Add it as a new device instead."
@@ -212,14 +214,29 @@
     }
   },
   "exceptions": {
-    "reboot_failed": {
-      "message": "Reboot failed: {error}"
+    "cannot_connect": {
+      "message": "No connection to the modem at {url}."
+    },
+    "timeout": {
+      "message": "The modem at {url} did not answer in time."
+    },
+    "certificate_rejected": {
+      "message": "The certificate of the modem at {url} was rejected. Turn off \"Verify the certificate\" if it is self-signed."
+    },
+    "unexpected_answer": {
+      "message": "The modem sent an answer that cannot be read (HTTP status {status})."
     },
     "login_rejected": {
-      "message": "The modem rejected the login: {error}"
+      "message": "The modem rejected the login (code {code})."
     },
-    "update_failed": {
-      "message": "Cannot read the status of the modem: {error}"
+    "request_refused": {
+      "message": "The modem refused the request (code {code})."
+    },
+    "missing_data": {
+      "message": "The modem's answer lacks the expected values."
+    },
+    "reboot_refused": {
+      "message": "The modem did not accept the reboot (code {code})."
     }
   }
 }

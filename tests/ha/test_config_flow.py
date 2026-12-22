@@ -11,16 +11,20 @@ from homeassistant.data_entry_flow import FlowResultType
 from homeassistant.helpers.service_info.dhcp import DhcpServiceInfo
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from custom_components.draytek_vigor.api import CannotConnect, InvalidAuth
 from custom_components.draytek_vigor.const import DOMAIN
 
-from .conftest import ENTRY_DATA, HOST, MAC, synced_status
+from .conftest import ENTRY_DATA, HOST, MAC, cannot_connect, certificate_rejected, invalid_auth, synced_status
 
 OTHER_MAC = "00:1d:aa:00:00:02"
 NEW_HOST = "192.168.1.3"
 ERRORS = pytest.mark.parametrize(
     ("error", "key"),
-    [(InvalidAuth("rid 0001"), "invalid_auth"), (CannotConnect("timeout"), "cannot_connect"), (RuntimeError, "unknown")],
+    [
+        (invalid_auth(), "invalid_auth"),
+        (cannot_connect(), "cannot_connect"),
+        (certificate_rejected(), "certificate_rejected"),
+        (RuntimeError, "unknown"),
+    ],
 )
 LOGIN = {"username": "admin", "password": "secret"}
 
@@ -178,7 +182,7 @@ async def test_dhcp_moves_a_known_modem_to_its_new_address(
     assert config_entry.runtime_data.last_update_success
 
     # Nothing answers at the old address; the reload then finds the modem at the new one.
-    mock_status.side_effect = [CannotConnect("timeout"), synced_status()]
+    mock_status.side_effect = [cannot_connect(), synced_status()]
     result = await hass.config_entries.flow.async_init(DOMAIN, context={"source": SOURCE_DHCP}, data=dhcp())
     assert result["type"] is FlowResultType.ABORT
     assert result["reason"] == "already_configured"
