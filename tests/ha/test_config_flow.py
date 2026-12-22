@@ -13,13 +13,18 @@ from pytest_homeassistant_custom_component.common import MockConfigEntry
 
 from custom_components.draytek_vigor.const import DOMAIN
 
-from .conftest import ENTRY_DATA, HOST, MAC, cannot_connect, invalid_auth, synced_status
+from .conftest import ENTRY_DATA, HOST, MAC, cannot_connect, certificate_rejected, invalid_auth, synced_status
 
 OTHER_MAC = "00:1d:aa:00:00:02"
 NEW_HOST = "192.168.1.3"
 ERRORS = pytest.mark.parametrize(
     ("error", "key"),
-    [(invalid_auth(), "invalid_auth"), (cannot_connect(), "cannot_connect"), (RuntimeError, "unknown")],
+    [
+        (invalid_auth(), "invalid_auth"),
+        (cannot_connect(), "cannot_connect"),
+        (certificate_rejected(), "certificate_rejected"),
+        (RuntimeError, "unknown"),
+    ],
 )
 LOGIN = {"username": "admin", "password": "secret"}
 

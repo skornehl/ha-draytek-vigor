@@ -74,8 +74,8 @@ def test_exception_keys() -> None:
     used: set[str] = set()
     for tree in MODULES.values():
         for value in _keywords(tree, "translation_key"):
-            # button.py and coordinator.py pass on the key of a VigorError.
-            if ast.unparse(value) != "err.translation_key":
+            # An error passed on under another type keeps its key.
+            if not (isinstance(value, ast.Attribute) and value.attr == "translation_key"):
                 used |= _constants(tree, value)
     assert used == set(STRINGS["exceptions"])
 

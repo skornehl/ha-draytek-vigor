@@ -65,6 +65,7 @@
     },
     "error": {
       "cannot_connect": "Web-API des Modems nicht erreichbar (falsche Adresse oder HTTP/HTTPS aus?)",
+      "certificate_rejected": "Das Zertifikat des Modems wurde abgelehnt. „Zertifikat prüfen“ ausschalten, wenn es selbstsigniert ist",
       "invalid_auth": "Benutzername oder Passwort falsch",
       "unknown": "Unerwarteter Fehler, Details stehen im Protokoll"
     },
@@ -220,7 +221,7 @@
       "message": "Das Modem unter {url} hat nicht rechtzeitig geantwortet."
     },
     "certificate_rejected": {
-      "message": "Das Zertifikat des Modems unter {url} wurde abgelehnt. „Zertifikat prüfen“ ausschalten, wenn das Modem sein eigenes verwendet."
+      "message": "Das Zertifikat des Modems unter {url} wurde abgelehnt. „Zertifikat prüfen“ ausschalten, wenn es selbstsigniert ist."
     },
     "unexpected_answer": {
       "message": "Die Antwort des Modems ist nicht lesbar (HTTP-Status {status})."
@@ -229,10 +230,10 @@
       "message": "Das Modem hat die Anmeldung abgelehnt (Code {code})."
     },
     "request_refused": {
-      "message": "Das Modem hat die Abfrage von {page} abgelehnt (Code {code})."
+      "message": "Das Modem hat die Abfrage abgelehnt (Code {code})."
     },
     "missing_data": {
-      "message": "In der Antwort des Modems auf {page} fehlen die erwarteten Werte."
+      "message": "In der Antwort des Modems fehlen die erwarteten Werte."
     },
     "reboot_refused": {
       "message": "Das Modem hat den Neustart nicht angenommen (Code {code})."

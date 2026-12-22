@@ -29,6 +29,12 @@ def cannot_connect() -> CannotConnect:
     return CannotConnect("timeout", translation_key="timeout", placeholders={"url": f"https://{HOST}"})
 
 
+def certificate_rejected() -> CannotConnect:
+    return CannotConnect(
+        "self-signed", translation_key="certificate_rejected", placeholders={"url": f"https://{HOST}"}
+    )
+
+
 def invalid_auth() -> InvalidAuth:
     return InvalidAuth("rid 0001", translation_key="login_rejected", placeholders={"code": "0001"})
 

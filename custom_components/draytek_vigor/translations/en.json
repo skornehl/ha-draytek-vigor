@@ -65,6 +65,7 @@
     },
     "error": {
       "cannot_connect": "Cannot reach the modem's web API (wrong address, or HTTP/HTTPS switched off?)",
+      "certificate_rejected": "The modem's certificate was rejected. Turn off \"Verify the certificate\" if it is self-signed",
       "invalid_auth": "Username or password wrong",
       "unknown": "Unexpected error, see the log"
     },
@@ -220,7 +221,7 @@
       "message": "The modem at {url} did not answer in time."
     },
     "certificate_rejected": {
-      "message": "The certificate of the modem at {url} was rejected. Turn off \"Verify the certificate\" if the modem uses its own."
+      "message": "The certificate of the modem at {url} was rejected. Turn off \"Verify the certificate\" if it is self-signed."
     },
     "unexpected_answer": {
       "message": "The modem sent an answer that cannot be read (HTTP status {status})."
@@ -229,10 +230,10 @@
       "message": "The modem rejected the login (code {code})."
     },
     "request_refused": {
-      "message": "The modem refused the request for {page} (code {code})."
+      "message": "The modem refused the request (code {code})."
     },
     "missing_data": {
-      "message": "The expected values are missing in the modem's answer for {page}."
+      "message": "The modem's answer lacks the expected values."
     },
     "reboot_refused": {
       "message": "The modem did not accept the reboot (code {code})."

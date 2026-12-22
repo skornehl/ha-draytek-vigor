@@ -262,10 +262,10 @@ async def test_answer_is_not_the_api(client: VigorClient, modem: FakeModem) -> N
 
 
 async def test_answer_rejected_after_login(client: VigorClient, modem: FakeModem) -> None:
-    modem.answers[DSL_PID] = {"rid": "2010"}
+    modem.answers[DSL_PID] = {"rid": "2010@1POP_MADE_UP"}
     with pytest.raises(CannotConnect, match="failed after login") as err:
         await client.async_get_dsl_status()
-    _assert_shown(err.value, "request_refused", page=DSL_PID, code="2010")
+    _assert_shown(err.value, "request_refused", code="2010")
     assert modem.requests == [LOGIN, DSL]
 
 
@@ -273,7 +273,7 @@ async def test_unparsable_answer_after_login(client: VigorClient, modem: FakeMod
     modem.answers[DSL_PID] = {"rid": "0000", "ct": []}
     with pytest.raises(CannotConnect, match="Setting") as err:
         await client.async_get_dsl_status()
-    _assert_shown(err.value, "missing_data", page=DSL_PID)
+    _assert_shown(err.value, "missing_data")
 
 
 @pytest.mark.parametrize("answer", [{"rid": "2010_1"}, {"rid": "0000", "ct": [[]]}, "<html>"])

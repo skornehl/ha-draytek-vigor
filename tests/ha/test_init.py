@@ -173,7 +173,7 @@ async def test_partial_dashboard_is_unknown(
     [(cannot_connect(), "timeout"), (invalid_auth(), "login_rejected")],
 )
 async def test_poll_errors_are_translated(
-    hass: HomeAssistant, mock_status: AsyncMock, config_entry, error, key
+    hass: HomeAssistant, mock_status: AsyncMock, config_entry, error, key, caplog: pytest.LogCaptureFixture
 ) -> None:
     config_entry.add_to_hass(hass)
     await hass.config_entries.async_setup(config_entry.entry_id)
@@ -184,10 +184,23 @@ async def test_poll_errors_are_translated(
     await coordinator.async_refresh()
     await hass.async_block_till_done()
     assert isinstance(coordinator.last_exception, UpdateFailed)
+    if key == "timeout":
+        assert "Update failed: timeout" in caplog.text
     assert coordinator.last_exception.translation_domain == DOMAIN
     assert coordinator.last_exception.translation_key == key
     assert coordinator.last_exception.translation_placeholders == error.placeholders
     assert hass.states.get("sensor.draytek_vigor_line_status").state == "unavailable"
+
+
+async def test_setup_retry_reason_is_translated(hass: HomeAssistant, mock_status: AsyncMock, config_entry) -> None:
+    mock_status.side_effect = cannot_connect()
+    config_entry.add_to_hass(hass)
+    await hass.config_entries.async_setup(config_entry.entry_id)
+    await hass.async_block_till_done()
+    assert config_entry.state is ConfigEntryState.SETUP_RETRY
+    assert config_entry.reason == f"The modem at https://{HOST} did not answer in time"
+    assert config_entry.error_reason_translation_key == "timeout"
+    assert config_entry.error_reason_translation_placeholders == {"url": f"https://{HOST}"}
 
 
 async def test_repeated_rejections_ask_for_a_password(
@@ -256,7 +269,9 @@ async def test_diagnostics_redact_login(hass: HomeAssistant, mock_status: AsyncM
     assert diag["status"]["system"]["mac"] == "**REDACTED**"
 
 
-async def test_reboot_failure_is_translated(hass: HomeAssistant, mock_status: AsyncMock, config_entry) -> None:
+async def test_reboot_failure_is_translated(
+    hass: HomeAssistant, mock_status: AsyncMock, config_entry, caplog: pytest.LogCaptureFixture
+) -> None:
     config_entry.add_to_hass(hass)
     await hass.config_entries.async_setup(config_entry.entry_id)
     await hass.async_block_till_done()
@@ -278,6 +293,7 @@ async def test_reboot_failure_is_translated(hass: HomeAssistant, mock_status: As
     assert err.value.translation_domain == DOMAIN
     assert err.value.translation_key == "reboot_refused"
     assert str(err.value) == "The modem did not accept the reboot (code 2033)"
+    assert "Reboot failed: reboot not accepted (rid 2033)" in caplog.text
 
 
 async def _logout_after_connect(client: VigorClient, seen: list[bool]) -> None:

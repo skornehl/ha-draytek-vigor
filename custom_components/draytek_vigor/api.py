@@ -54,7 +54,7 @@ class VigorError(Exception):
     strings.json) in the user's language; message is for the log only.
     """
 
-    def __init__(self, message: str, translation_key: str, placeholders: dict[str, str]) -> None:
+    def __init__(self, message: str, *, translation_key: str, placeholders: dict[str, str]) -> None:
         super().__init__(message)
         self.translation_key = translation_key
         self.placeholders = placeholders
@@ -73,8 +73,8 @@ class InvalidAuth(VigorError):
 
 
 def _code(data: dict[str, Any]) -> dict[str, str]:
-    """Placeholder with the modem's result code (rid)."""
-    return {"code": str(data.get("rid", "-"))}
+    """Placeholder with the modem's result code (rid), "0006@1POP_REBOOTING" -> "0006"."""
+    return {"code": str(data.get("rid", "-")).split("@")[0]}
 
 
 class VigorClient:
@@ -182,14 +182,12 @@ class VigorClient:
             raise CannotConnect(
                 f"{pid} failed after login (rid {data.get('rid')})",
                 translation_key="request_refused",
-                placeholders={"page": pid, **_code(data)},
+                placeholders=_code(data),
             )
         try:
             return parse(data)
         except ProtocolError as err:
-            raise CannotConnect(
-                f"{pid}: {err}", translation_key="missing_data", placeholders={"page": pid}
-            ) from err
+            raise CannotConnect(f"{pid}: {err}", translation_key="missing_data", placeholders={}) from err
 
     async def async_get_dsl_status(self) -> DslStatus:
         async with self._lock:
