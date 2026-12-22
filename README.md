@@ -24,6 +24,19 @@ password over HTTPS; no SNMP, no YAML, no OID lists.
 > value stays empty on your modem, or you have another model or router mode,
 > see [Contributing](#contributing).
 
+## Supported devices
+
+| Model | Firmware | Use |
+|---|---|---|
+| Vigor 167 | 5.x | This integration |
+| Vigor 165 | DrayOS 4.x | Not supported here; use the fork [dMopp/ha-draytek-drayos4](https://github.com/dMopp/ha-draytek-drayos4) |
+| Vigor 166 and other DrayOS 4 modems | DrayOS 4.x | Not supported here; the same fork may work, but is untested on them |
+
+DrayOS 4.x has a different web UI, which this integration cannot read. The
+fork is a separate project by [dMopp](https://github.com/dMopp), who tested it
+on a Vigor 165 with firmware 4.2.7_MDM2. Please report problems with it
+[there](https://github.com/dMopp/ha-draytek-drayos4/issues), not here.
+
 ## Why not just SNMP?
 
 The Vigor 167 has an SNMP agent, and Home Assistant's
@@ -100,7 +113,8 @@ prefixes, from a DHCP request, its own network scan or a router integration's
 device tracker. That needs the modem in the same network segment as Home
 Assistant; a modem in a subnet of its own, as is common in bridge mode, is not
 found and is added by hand. DrayTek routers carry the same prefixes, so they
-may be offered too: only the Vigor 167 works, ignore the others.
+may be offered too: only the Vigor 167 works, ignore the others (see
+[Supported devices](#supported-devices)).
 
 If a modem set up by IP address no longer answers there and shows up at a new
 address, discovery moves the entry. A host name stays as you entered it.
@@ -243,8 +257,9 @@ name, before the integration keyed entries by MAC address.
 ## Not yet supported
 
 - Traffic counters (see *Where you still need SNMP*).
-- Other DrayTek models. Routers such as the Vigor 2865 use a different web UI;
-  see [Contributing](#contributing).
+- Other DrayTek models. For modems with DrayOS 4.x, such as the Vigor 165,
+  there is a fork; see [Supported devices](#supported-devices). Routers such
+  as the Vigor 2865 use a different web UI; see [Contributing](#contributing).
 
 The login sends an unsalted SHA-512 hash of the password, which an attacker on
 the LAN could replay over plain HTTP; use HTTPS. SNMP v1/v2c sends its
@@ -317,7 +332,9 @@ state are missing (see *Where you still need SNMP*). In router mode they
 should answer. Their responses and the dashboard from a modem in router mode
 are what it takes to add them.
 
-**Other models.** If the web UI also posts to `/cgi-bin/webproc.cgi`, the
+**Other models.** For a modem with DrayOS 4.x, use the fork under
+[Supported devices](#supported-devices) and report problems there. For any
+other model: if the web UI also posts to `/cgi-bin/webproc.cgi`, the
 model most likely speaks the same protocol and may only need other field
 names. If no such requests show up, it has a different web API (the Vigor
 2865 router, for example) and needs a client of its own. Open an issue
