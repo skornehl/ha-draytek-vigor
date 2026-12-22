@@ -2,6 +2,7 @@
 from __future__ import annotations
 
 import asyncio
+from dataclasses import dataclass
 import json
 from pathlib import Path
 from unittest.mock import AsyncMock, patch
@@ -21,6 +22,7 @@ import custom_components.draytek_vigor
 from custom_components.draytek_vigor.api import CannotConnect, VigorClient
 from custom_components.draytek_vigor.const import DOMAIN, LOGIN_REJECTIONS_BEFORE_REAUTH
 from custom_components.draytek_vigor.diagnostics import async_get_config_entry_diagnostics
+from custom_components.draytek_vigor.entity import VigorEntity
 from custom_components.draytek_vigor.protocol import PORT_1G
 
 from .conftest import ENTRY_DATA, HOST, MAC, cannot_connect, invalid_auth, system_status
@@ -115,9 +117,10 @@ async def test_dashboard_entities(hass: HomeAssistant, mock_status: AsyncMock, c
     # async_get_device is deprecated from 2026.10 on; this lookup works on all
     # supported versions.
     [device] = dr.async_entries_for_config_entry(dr.async_get(hass), config_entry.entry_id)
-    assert (DOMAIN, config_entry.entry_id) in device.identifiers
+    assert device.identifiers == {(DOMAIN, config_entry.entry_id)}
+    assert (device.manufacturer, device.name) == ("DrayTek", "DrayTek Vigor")
     assert (device.model, device.sw_version) == ("Vigor167", "5.2.9")
-    assert (dr.CONNECTION_NETWORK_MAC, "00:1d:aa:00:00:01") in device.connections
+    assert device.connections == {(dr.CONNECTION_NETWORK_MAC, "00:1d:aa:00:00:01")}
     assert device.configuration_url == "https://192.168.1.2"
 
     # The next poll moves "now - uptime" by a few seconds; the timestamp stays.
@@ -138,6 +141,60 @@ async def test_without_dashboard(
     assert hass.states.get("binary_sensor.draytek_vigor_dsl_sync").state == "on"
     assert hass.states.get("sensor.draytek_vigor_last_restart") is None
     assert hass.states.get("binary_sensor.draytek_vigor_lan1_link") is None
+    [device] = dr.async_entries_for_config_entry(dr.async_get(hass), config_entry.entry_id)
+    assert device.identifiers == {(DOMAIN, config_entry.entry_id)}
+    assert (device.model, device.sw_version) == ("Vigor", None)
+    assert device.connections == set()
+
+
+async def test_missing_dashboard_keeps_the_registered_details(
+    hass: HomeAssistant, mock_status: AsyncMock, dashboard, config_entry
+) -> None:
+    """A start without the dashboard clears neither the firmware nor the MAC."""
+    config_entry.add_to_hass(hass)
+    await hass.config_entries.async_setup(config_entry.entry_id)
+    await hass.async_block_till_done()
+    registry = dr.async_get(hass)
+    [before] = dr.async_entries_for_config_entry(registry, config_entry.entry_id)
+
+    dashboard["system"] = None
+    await hass.config_entries.async_reload(config_entry.entry_id)
+    await hass.async_block_till_done()
+    [after] = dr.async_entries_for_config_entry(registry, config_entry.entry_id)
+    assert after.id == before.id
+    assert after.sw_version == "5.2.9"
+    assert after.connections == {(dr.CONNECTION_NETWORK_MAC, MAC)}
+
+
+async def test_device_info_is_built_in_one_go(
+    hass: HomeAssistant, mock_status: AsyncMock, config_entry
+) -> None:
+    """DeviceInfo is a dataclass from 2026.11 on and loses item access in 2027.12."""
+
+    @dataclass(kw_only=True)
+    class DataclassDeviceInfo:
+        identifiers: set[tuple[str, str]]
+        connections: set[tuple[str, str]]
+        manufacturer: str
+        model: str
+        name: str
+        configuration_url: str
+        sw_version: str | None = None
+
+    config_entry.add_to_hass(hass)
+    await hass.config_entries.async_setup(config_entry.entry_id)
+    await hass.async_block_till_done()
+    with patch("custom_components.draytek_vigor.entity.DeviceInfo", new=DataclassDeviceInfo):
+        entity = VigorEntity(config_entry.runtime_data, "test")
+    assert entity.device_info == DataclassDeviceInfo(
+        identifiers={(DOMAIN, config_entry.entry_id)},
+        connections={(dr.CONNECTION_NETWORK_MAC, MAC)},
+        manufacturer="DrayTek",
+        model="Vigor167",
+        name="DrayTek Vigor",
+        configuration_url=f"https://{HOST}",
+        sw_version="5.2.9",
+    )
 
 
 async def test_partial_dashboard_is_unknown(
