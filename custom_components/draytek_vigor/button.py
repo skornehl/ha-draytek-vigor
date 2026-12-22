@@ -39,6 +39,6 @@ class VigorRebootButton(VigorEntity, ButtonEntity):
         except VigorError as err:
             raise HomeAssistantError(
                 translation_domain=DOMAIN,
-                translation_key="reboot_failed",
-                translation_placeholders={"error": str(err)},
+                translation_key=err.translation_key,
+                translation_placeholders=err.placeholders,
             ) from err

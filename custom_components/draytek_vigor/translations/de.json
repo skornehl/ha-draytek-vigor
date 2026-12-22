@@ -66,10 +66,11 @@
     "error": {
       "cannot_connect": "Web-API des Modems nicht erreichbar (falsche Adresse oder HTTP/HTTPS aus?)",
       "invalid_auth": "Benutzername oder Passwort falsch",
-      "unknown": "Unerwarteter Fehler, siehe Log"
+      "unknown": "Unerwarteter Fehler, Details stehen im Protokoll"
     },
     "abort": {
       "already_configured": "Dieses Modem ist schon eingerichtet",
+      "already_in_progress": "Dieses Modem wird gerade eingerichtet",
       "reauth_successful": "Anmeldung aktualisiert",
       "reconfigure_successful": "Verbindung aktualisiert",
       "wrong_device": "Unter dieser Adresse antwortet ein anderes Modem. Es lässt sich als neues Gerät hinzufügen."
@@ -124,10 +125,10 @@
         "name": "SNR-Marge Upload"
       },
       "attenuation_near": {
-        "name": "Dämpfung Near End"
+        "name": "Dämpfung (Modem)"
       },
       "attenuation_far": {
-        "name": "Dämpfung Far End"
+        "name": "Dämpfung (Vermittlungsstelle)"
       },
       "interleave_down": {
         "name": "Interleave-Tiefe Download"
@@ -136,58 +137,58 @@
         "name": "Interleave-Tiefe Upload"
       },
       "crc_near": {
-        "name": "CRC Near End"
+        "name": "CRC (Modem)"
       },
       "crc_far": {
-        "name": "CRC Far End"
+        "name": "CRC (Vermittlungsstelle)"
       },
       "es_near": {
-        "name": "ES Near End"
+        "name": "ES (Modem)"
       },
       "es_far": {
-        "name": "ES Far End"
+        "name": "ES (Vermittlungsstelle)"
       },
       "ses_near": {
-        "name": "SES Near End"
+        "name": "SES (Modem)"
       },
       "ses_far": {
-        "name": "SES Far End"
+        "name": "SES (Vermittlungsstelle)"
       },
       "uas_near": {
-        "name": "UAS Near End"
+        "name": "UAS (Modem)"
       },
       "uas_far": {
-        "name": "UAS Far End"
+        "name": "UAS (Vermittlungsstelle)"
       },
       "hec_near": {
-        "name": "HEC-Fehler Near End"
+        "name": "HEC-Fehler (Modem)"
       },
       "hec_far": {
-        "name": "HEC-Fehler Far End"
+        "name": "HEC-Fehler (Vermittlungsstelle)"
       },
       "los_near": {
-        "name": "Signalverlust Near End"
+        "name": "Signalverlust (Modem)"
       },
       "los_far": {
-        "name": "Signalverlust Far End"
+        "name": "Signalverlust (Vermittlungsstelle)"
       },
       "lof_near": {
-        "name": "Rahmenverlust Near End"
+        "name": "Rahmenverlust (Modem)"
       },
       "lof_far": {
-        "name": "Rahmenverlust Far End"
+        "name": "Rahmenverlust (Vermittlungsstelle)"
       },
       "lpr_near": {
-        "name": "Stromausfall Near End"
+        "name": "Stromausfall (Modem)"
       },
       "lpr_far": {
-        "name": "Stromausfall Far End"
+        "name": "Stromausfall (Vermittlungsstelle)"
       },
       "lcd_near": {
-        "name": "Zellsynchronisationsverlust Near End"
+        "name": "Zellsynchronisationsverlust (Modem)"
       },
       "lcd_far": {
-        "name": "Zellsynchronisationsverlust Far End"
+        "name": "Zellsynchronisationsverlust (Vermittlungsstelle)"
       },
       "line_up_since": {
         "name": "DSL verbunden seit"
@@ -212,14 +213,29 @@
     }
   },
   "exceptions": {
-    "reboot_failed": {
-      "message": "Neustart fehlgeschlagen: {error}"
+    "cannot_connect": {
+      "message": "Keine Verbindung zum Modem unter {url}."
+    },
+    "timeout": {
+      "message": "Das Modem unter {url} hat nicht rechtzeitig geantwortet."
+    },
+    "certificate_rejected": {
+      "message": "Das Zertifikat des Modems unter {url} wurde abgelehnt. „Zertifikat prüfen“ ausschalten, wenn das Modem sein eigenes verwendet."
+    },
+    "unexpected_answer": {
+      "message": "Die Antwort des Modems ist nicht lesbar (HTTP-Status {status})."
     },
     "login_rejected": {
-      "message": "Das Modem hat die Anmeldung abgelehnt: {error}"
+      "message": "Das Modem hat die Anmeldung abgelehnt (Code {code})."
     },
-    "update_failed": {
-      "message": "Status des Modems nicht lesbar: {error}"
+    "request_refused": {
+      "message": "Das Modem hat die Abfrage von {page} abgelehnt (Code {code})."
+    },
+    "missing_data": {
+      "message": "In der Antwort des Modems auf {page} fehlen die erwarteten Werte."
+    },
+    "reboot_refused": {
+      "message": "Das Modem hat den Neustart nicht angenommen (Code {code})."
     }
   }
 }

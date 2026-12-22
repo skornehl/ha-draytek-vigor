@@ -2,6 +2,8 @@
 from __future__ import annotations
 
 import asyncio
+import json
+from pathlib import Path
 from unittest.mock import AsyncMock, patch
 
 import pytest
@@ -15,12 +17,13 @@ from homeassistant.helpers.update_coordinator import UpdateFailed
 from homeassistant.util import dt as dt_util
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
-from custom_components.draytek_vigor.api import CannotConnect, InvalidAuth, VigorClient
+import custom_components.draytek_vigor
+from custom_components.draytek_vigor.api import CannotConnect, VigorClient
 from custom_components.draytek_vigor.const import DOMAIN, LOGIN_REJECTIONS_BEFORE_REAUTH
 from custom_components.draytek_vigor.diagnostics import async_get_config_entry_diagnostics
 from custom_components.draytek_vigor.protocol import PORT_1G
 
-from .conftest import ENTRY_DATA, HOST, MAC, system_status
+from .conftest import ENTRY_DATA, HOST, MAC, cannot_connect, invalid_auth, system_status
 
 
 async def test_setup_creates_entities(hass: HomeAssistant, mock_status: AsyncMock, config_entry) -> None:
@@ -45,6 +48,51 @@ async def test_setup_creates_entities(hass: HomeAssistant, mock_status: AsyncMoc
 
     assert await hass.config_entries.async_unload(config_entry.entry_id)
     assert config_entry.state is ConfigEntryState.NOT_LOADED
+
+
+@pytest.mark.parametrize("language", ["en", "de"])
+async def test_entities_are_translated(
+    hass: HomeAssistant, mock_status: AsyncMock, config_entry, language: str
+) -> None:
+    """Every entity takes its name and its states from the translation file."""
+    hass.config.language = language
+    config_entry.add_to_hass(hass)
+    await hass.config_entries.async_setup(config_entry.entry_id)
+    await hass.async_block_till_done()
+
+    path = Path(custom_components.draytek_vigor.__file__).parent / "translations" / f"{language}.json"
+    texts = json.loads(path.read_text(encoding="utf-8"))["entity"]
+    used: dict[str, set[str]] = {}
+    for entity in er.async_entries_for_config_entry(er.async_get(hass), config_entry.entry_id):
+        text = texts[entity.domain][entity.translation_key]
+        port = entity.unique_id.removeprefix(f"{config_entry.entry_id}_").split("_")[0].upper()
+        assert entity.original_name == text["name"].replace("{port}", port)
+        assert set((entity.capabilities or {}).get("options", [])) == set(text.get("state", {}))
+        used.setdefault(entity.domain, set()).add(entity.translation_key)
+    assert used == {domain: set(entities) for domain, entities in texts.items()}
+
+
+async def test_new_german_name_keeps_the_entity_id(
+    hass: HomeAssistant, mock_status: AsyncMock, config_entry
+) -> None:
+    hass.config.language = "de"
+    config_entry.add_to_hass(hass)
+    registry = er.async_get(hass)
+    old = registry.async_get_or_create(
+        "sensor",
+        DOMAIN,
+        f"{config_entry.entry_id}_attenuation_near",
+        config_entry=config_entry,
+        suggested_object_id="draytek_vigor_dampfung_near_end",
+        original_name="Dämpfung Near End",
+    )
+    await hass.config_entries.async_setup(config_entry.entry_id)
+    await hass.async_block_till_done()
+
+    entity = registry.async_get("sensor.draytek_vigor_dampfung_near_end")
+    assert (entity.id, entity.unique_id) == (old.id, old.unique_id)
+    assert entity.original_name == "Dämpfung (Modem)"
+    assert hass.states.get(entity.entity_id).state == "11.3"
 
 
 async def test_dashboard_entities(hass: HomeAssistant, mock_status: AsyncMock, config_entry) -> None:
@@ -122,7 +170,7 @@ async def test_partial_dashboard_is_unknown(
 
 @pytest.mark.parametrize(
     ("error", "key"),
-    [(CannotConnect("timeout"), "update_failed"), (InvalidAuth("rid 0001"), "login_rejected")],
+    [(cannot_connect(), "timeout"), (invalid_auth(), "login_rejected")],
 )
 async def test_poll_errors_are_translated(
     hass: HomeAssistant, mock_status: AsyncMock, config_entry, error, key
@@ -138,7 +186,7 @@ async def test_poll_errors_are_translated(
     assert isinstance(coordinator.last_exception, UpdateFailed)
     assert coordinator.last_exception.translation_domain == DOMAIN
     assert coordinator.last_exception.translation_key == key
-    assert coordinator.last_exception.translation_placeholders == {"error": str(error)}
+    assert coordinator.last_exception.translation_placeholders == error.placeholders
     assert hass.states.get("sensor.draytek_vigor_line_status").state == "unavailable"
 
 
@@ -150,7 +198,7 @@ async def test_repeated_rejections_ask_for_a_password(
     await hass.async_block_till_done()
     coordinator = config_entry.runtime_data
 
-    mock_status.side_effect = InvalidAuth("rid 0001")
+    mock_status.side_effect = invalid_auth()
     for _ in range(LOGIN_REJECTIONS_BEFORE_REAUTH):
         await coordinator.async_refresh()
     await hass.async_block_till_done()
@@ -164,7 +212,7 @@ async def test_rejected_logins_at_startup_lead_to_reauth(
     hass: HomeAssistant, mock_status: AsyncMock, config_entry
 ) -> None:
     """Every setup retry builds a new coordinator; the rejections must still add up."""
-    mock_status.side_effect = InvalidAuth("rid 0001")
+    mock_status.side_effect = invalid_auth()
     config_entry.add_to_hass(hass)
 
     await hass.config_entries.async_setup(config_entry.entry_id)
@@ -183,7 +231,7 @@ async def test_rejected_logins_at_startup_lead_to_reauth(
 async def test_one_rejection_does_not_ask_for_a_password(
     hass: HomeAssistant, mock_status: AsyncMock, config_entry
 ) -> None:
-    mock_status.side_effect = InvalidAuth("too many sessions")
+    mock_status.side_effect = invalid_auth()
     config_entry.add_to_hass(hass)
     await hass.config_entries.async_setup(config_entry.entry_id)
     await hass.async_block_till_done()
@@ -216,7 +264,11 @@ async def test_reboot_failure_is_translated(hass: HomeAssistant, mock_status: As
     with (
         patch(
             "custom_components.draytek_vigor.api.VigorClient.async_reboot",
-            new=AsyncMock(side_effect=CannotConnect("reboot not accepted (rid 2033)")),
+            new=AsyncMock(
+                side_effect=CannotConnect(
+                    "reboot not accepted (rid 2033)", translation_key="reboot_refused", placeholders={"code": "2033"}
+                )
+            ),
         ),
         pytest.raises(HomeAssistantError) as err,
     ):
@@ -224,8 +276,8 @@ async def test_reboot_failure_is_translated(hass: HomeAssistant, mock_status: As
             "button", "press", {"entity_id": "button.draytek_vigor_reboot_modem"}, blocking=True
         )
     assert err.value.translation_domain == DOMAIN
-    assert err.value.translation_key == "reboot_failed"
-    assert str(err.value) == "Reboot failed: reboot not accepted (rid 2033)"
+    assert err.value.translation_key == "reboot_refused"
+    assert str(err.value) == "The modem did not accept the reboot (code 2033)"
 
 
 async def _logout_after_connect(client: VigorClient, seen: list[bool]) -> None:
@@ -252,7 +304,7 @@ async def test_unload_logs_out_before_the_session_is_detached(
 async def test_failed_setup_logs_out_before_the_session_is_detached(
     hass: HomeAssistant, mock_status: AsyncMock, config_entry
 ) -> None:
-    mock_status.side_effect = CannotConnect("timeout")
+    mock_status.side_effect = cannot_connect()
     config_entry.add_to_hass(hass)
 
     seen: list[bool] = []
@@ -306,7 +358,7 @@ async def test_legacy_entry_waits_for_the_modem(
     hass: HomeAssistant, mock_status: AsyncMock, legacy_entry
 ) -> None:
     """Offline at startup: the entry keeps its host and retries; no migration error."""
-    mock_status.side_effect = CannotConnect("timeout")
+    mock_status.side_effect = cannot_connect()
     legacy_entry.add_to_hass(hass)
     await hass.config_entries.async_setup(legacy_entry.entry_id)
     await hass.async_block_till_done()

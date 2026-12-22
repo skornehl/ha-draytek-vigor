@@ -10,6 +10,7 @@ from unittest.mock import AsyncMock, patch
 import pytest
 from pytest_homeassistant_custom_component.common import MockConfigEntry
 
+from custom_components.draytek_vigor.api import CannotConnect, InvalidAuth
 from custom_components.draytek_vigor.const import DOMAIN
 from custom_components.draytek_vigor.protocol import PORT_1G, PORT_DOWN, DslStatus, SystemStatus
 
@@ -22,6 +23,14 @@ ENTRY_DATA = {"host": HOST, "ssl": True, "verify_ssl": False, "username": "admin
 @pytest.fixture(autouse=True)
 def auto_enable_custom_integrations(enable_custom_integrations):
     yield
+
+
+def cannot_connect() -> CannotConnect:
+    return CannotConnect("timeout", translation_key="timeout", placeholders={"url": f"https://{HOST}"})
+
+
+def invalid_auth() -> InvalidAuth:
+    return InvalidAuth("rid 0001", translation_key="login_rejected", placeholders={"code": "0001"})
 
 
 def synced_status() -> DslStatus:
