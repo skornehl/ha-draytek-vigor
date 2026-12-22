@@ -38,10 +38,11 @@ jobs:
             python: "3.13"
             pins: "'pycares<5'"
           # Newest pytest-homeassistant-custom-component release when this was set.
+          # It patches habluetooth.util.recover_adapter, which 10 no longer has.
           - ha: "2026.10.4"
             phcc: "0.13.375"
             python: "3.14"
-            pins: ""
+            pins: "'habluetooth<10'"
     steps:
       - uses: actions/checkout@v7
       - uses: actions/setup-python@v7
